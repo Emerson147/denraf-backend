@@ -1,0 +1,108 @@
+package com.emersondev.config;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+  private final JwtAuthenticationFilter jwtAuthFilter;
+  private final UserDetailsService userDetailsService;
+
+  @Bean
+  public SecurityFilterChain securityFilterChain(
+          HttpSecurity http) throws Exception {
+
+    http
+            .csrf(AbstractHttpConfigurer::disable)
+            .authorizeHttpRequests(auth -> auth
+
+                    // Público — login y registro
+                    .requestMatchers("/api/auth/**").permitAll()
+
+                    // Swagger — público para desarrollo
+                    .requestMatchers(
+                            "/swagger-ui/**",
+                            "/v3/api-docs/**",
+                            "/swagger-ui.html").permitAll()
+
+                    // Solo ADMIN puede crear/editar/eliminar productos
+                    .requestMatchers(HttpMethod.POST,
+                            "/api/productos/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.PUT,
+                            "/api/productos/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.DELETE,
+                            "/api/productos/**")
+                    .hasRole("ADMIN")
+
+                    // ADMIN y VENDOR pueden ver productos
+                    .requestMatchers(HttpMethod.GET,
+                            "/api/productos/**")
+                    .hasAnyRole("ADMIN", "VENDOR")
+
+                    // Solo ADMIN ve dashboard y liquidación
+                    .requestMatchers("/api/dashboard/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers("/api/liquidacion/**")
+                    .hasRole("ADMIN")
+
+                    // ADMIN y VENDOR pueden registrar ventas
+                    .requestMatchers("/api/ventas/**")
+                    .hasAnyRole("ADMIN", "VENDOR")
+
+                    // Cualquier otra ruta requiere autenticación
+                    .anyRequest().authenticated())
+
+            .sessionManagement(session -> session
+                    .sessionCreationPolicy(
+                            SessionCreationPolicy.STATELESS))
+
+            .authenticationProvider(authenticationProvider())
+
+            .addFilterBefore(jwtAuthFilter,
+                    UsernamePasswordAuthenticationFilter.class);
+
+    return http.build();
+  }
+
+  @Bean
+  public AuthenticationProvider authenticationProvider() {
+    DaoAuthenticationProvider provider =
+            new DaoAuthenticationProvider();
+    provider.setUserDetailsService(userDetailsService);
+    provider.setPasswordEncoder(passwordEncoder());
+    return provider;
+  }
+
+  @Bean
+  public AuthenticationManager authenticationManager(
+          AuthenticationConfiguration config) throws Exception {
+    return config.getAuthenticationManager();
+  }
+
+  @Bean
+  public PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+  }
+}
