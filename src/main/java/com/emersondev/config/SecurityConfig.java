@@ -71,6 +71,10 @@ public class SecurityConfig {
                     .requestMatchers("/api/ventas/**")
                     .hasAnyRole("ADMIN", "VENDOR")
 
+                    // ADMIN, VENDOR pueden gestionar clientes
+                    .requestMatchers("/api/clientes/**")
+                    .hasAnyRole("ADMIN", "VENDOR")
+
                     // Cualquier otra ruta requiere autenticación
                     .anyRequest().authenticated())
 

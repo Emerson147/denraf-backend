@@ -1,9 +1,6 @@
 package com.emersondev.infrastructure.web.controller;
 
-import com.emersondev.domain.exception.EmailYaRegistradoException;
-import com.emersondev.domain.exception.ProductoNotFoundException;
-import com.emersondev.domain.exception.StockInsuficienteException;
-import com.emersondev.domain.exception.VentaNotFoundException;
+import com.emersondev.domain.exception.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -88,5 +85,13 @@ public class GlobalExceptionHandler {
     log.warn("Conflicto de email: {}", ex.getMessage());
     return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(buildError(409, ex.getMessage()));
+  }
+
+  @ExceptionHandler(ClienteNotFoundException.class)
+  public ResponseEntity<Map<String, Object>> handleClienteNotFound(
+          ClienteNotFoundException ex) {
+    log.warn("Cliente no encontrado: {}", ex.getMessage());
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            .body(buildError(404, ex.getMessage()));
   }
 }
