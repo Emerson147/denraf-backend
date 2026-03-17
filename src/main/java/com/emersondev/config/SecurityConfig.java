@@ -75,6 +75,13 @@ public class SecurityConfig {
                     .requestMatchers("/api/clientes/**")
                     .hasAnyRole("ADMIN", "VENDOR")
 
+                    .requestMatchers(HttpMethod.POST,
+                            "/api/movimientos/**")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET,
+                            "/api/movimientos/**")
+                    .hasAnyRole("ADMIN", "VENDOR")
+
                     // Cualquier otra ruta requiere autenticación
                     .anyRequest().authenticated())
 
