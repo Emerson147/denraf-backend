@@ -75,12 +75,18 @@ public class SecurityConfig {
                     .requestMatchers("/api/clientes/**")
                     .hasAnyRole("ADMIN", "VENDOR")
 
+                    // ADMIN puede registrar movimientos
                     .requestMatchers(HttpMethod.POST,
                             "/api/movimientos/**")
                     .hasRole("ADMIN")
+
+                    // ADMIN, VENDOR pueden ver movimientos
                     .requestMatchers(HttpMethod.GET,
                             "/api/movimientos/**")
                     .hasAnyRole("ADMIN", "VENDOR")
+
+                    .requestMatchers("/api/gastos/**")
+                    .hasRole("ADMIN")
 
                     // Cualquier otra ruta requiere autenticación
                     .anyRequest().authenticated())
