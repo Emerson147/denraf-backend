@@ -9,6 +9,7 @@ import com.emersondev.domain.model.VentaItem;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VarianteRepository;
 import com.emersondev.domain.repository.VentaRepository;
+import com.emersondev.domain.service.GamificationDomainService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ public class RegistrarVentaUseCase {
   private final VentaRepository ventaRepository;
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
+  private final GamificationDomainService gamificationDomainService;
 
   @Transactional
   public Venta ejecutar(Venta venta) {
@@ -49,6 +51,17 @@ public class RegistrarVentaUseCase {
     // PASO 5 — Guardar venta
     Venta ventaGuardada = ventaRepository.save(venta);
     log.info("Venta registrada exitosamente: {}", saleNumber);
+
+    // Verificar logro si hay vendedorId
+    if (venta.getVendedorId() != null) {
+      try {
+        gamificationDomainService.verificarLogros(
+                venta.getVendedorId(), ventaGuardada
+        );
+      } catch (Exception e) {
+        log.warn("Error verificando logros: {} ", e.getMessage());
+      }
+    };
 
     // PASO 6 — Descontar stock de cada producto
     descontarStock(itemsProcesados);

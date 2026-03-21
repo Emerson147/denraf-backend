@@ -88,6 +88,9 @@ public class SecurityConfig {
                     .requestMatchers("/api/gastos/**")
                     .hasRole("ADMIN")
 
+                    .requestMatchers("/api/gamification/**")
+                    .hasAnyRole("ADMIN", "VENDOR")
+
                     // Cualquier otra ruta requiere autenticación
                     .anyRequest().authenticated())
 
