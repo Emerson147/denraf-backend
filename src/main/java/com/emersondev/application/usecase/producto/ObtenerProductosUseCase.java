@@ -1,7 +1,9 @@
 package com.emersondev.application.usecase.producto;
 
 import com.emersondev.domain.model.Producto;
+import com.emersondev.domain.model.Variante;
 import com.emersondev.domain.repository.ProductoRepository;
+import com.emersondev.domain.repository.VarianteRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,6 +16,7 @@ import java.util.UUID;
 public class ObtenerProductosUseCase {
 
   private final ProductoRepository productoRepository;
+  private final VarianteRepository varianteRepository;
 
   // Obtener todos
   public List<Producto> obtenerTodos() {
@@ -38,5 +41,10 @@ public class ObtenerProductosUseCase {
   // Obtener con stock bajo
   public List<Producto> obtenerConStockBajo() {
     return productoRepository.findByStockBajo();
+  }
+
+  // Obtewner todas la variantes
+  public List<Variante> obtenerVariantes(UUID productoId) {
+    return varianteRepository.findByProductId(productoId);
   }
 }

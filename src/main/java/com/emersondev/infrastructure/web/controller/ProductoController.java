@@ -72,19 +72,41 @@ public class ProductoController {
       productos = obtenerProductosUseCase.obtenerTodos();
     }
 
-    List<ProductoResponse> response = productos.stream()
-            .map(mapper::toResponse)
+    List<ProductoResponse> responses = productos.stream()
+            .map(producto -> {
+              ProductoResponse response = mapper.toResponse(producto);
+              List<VarianteResponse> variantes = varianteRepository
+                      .findByProductId(producto.getId())
+                      .stream()
+                      .map(mapper::toVarianteResponse)
+                      .toList();
+
+              response.setVariantes(variantes);
+              return response;
+            })
             .toList();
 
-    return ResponseEntity.ok(response);
+    return ResponseEntity.ok(responses);
   }
 
   // GET /api/productos/{id}
   @GetMapping("/{id}")
   public ResponseEntity<ProductoResponse> obtenerPorId(@PathVariable UUID id) {
-    Producto producto = obtenerProductosUseCase.obtenerPorId(id)
+
+    Producto producto = obtenerProductosUseCase
+            .obtenerPorId(id)
             .orElseThrow(() -> new ProductoNotFoundException(id.toString()));
-    return ResponseEntity.ok(mapper.toResponse(producto));
+
+    List<VarianteResponse> variantes = varianteRepository
+            .findByProductId(id)
+            .stream()
+            .map(mapper::toVarianteResponse)
+            .toList();
+
+    ProductoResponse response = mapper.toResponse(producto);
+    response.setVariantes(variantes);
+
+    return ResponseEntity.ok(response);
   }
 
   // GET /api/productos/{id}/variantes
@@ -102,12 +124,23 @@ public class ProductoController {
   // GET /api/productos/stock-bajo
   @GetMapping("/stock-bajo")
   public ResponseEntity<List<ProductoResponse>> obtenerStockBajo() {
-    List<ProductoResponse> response = obtenerProductosUseCase
-            .obtenerConStockBajo()
-            .stream()
-            .map(mapper::toResponse)
-            .toList();
-    return ResponseEntity.ok(response);
+
+    List<ProductoResponse> responses =
+            obtenerProductosUseCase.obtenerConStockBajo()
+                    .stream()
+                    .map(producto -> {
+                      ProductoResponse response = mapper.toResponse(producto);
+                      List<VarianteResponse> variantes = varianteRepository
+                                      .findByProductId(producto.getId())
+                                      .stream()
+                                      .map(mapper::toVarianteResponse)
+                                      .toList();
+                      response.setVariantes(variantes);
+                      return response;
+                    })
+                    .toList();
+
+    return ResponseEntity.ok(responses);
   }
 
   // PUT /api/productos/{id}
