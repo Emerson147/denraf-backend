@@ -1,6 +1,5 @@
 package com.emersondev.domain.model;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
