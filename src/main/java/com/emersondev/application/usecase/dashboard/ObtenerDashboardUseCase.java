@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.TextStyle;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -28,7 +29,9 @@ public class ObtenerDashboardUseCase {
   public Dashboard ejecutar(String periodo) {
     log.info("Calculando dashboard para periodo: {}", periodo);
 
-    LocalDateTime ahora = LocalDateTime.now();
+    ZoneId zonaPeru =  ZoneId.of("America/Lima");
+
+    LocalDateTime ahora = LocalDateTime.now(zonaPeru);
     LocalDateTime inicioSemana = ahora.with(DayOfWeek.MONDAY)
             .withHour(0).withMinute(0).withSecond(0);
     LocalDateTime inicioSemanaAnterior = inicioSemana.minusWeeks(1);
@@ -281,14 +284,14 @@ public class ObtenerDashboardUseCase {
     return productoStats.entrySet().stream()
             .map(entry -> {
               String[] parts = entry.getKey().split("\\|");
-              return new Dashboard.TopProducto(
+              return  new Dashboard.TopProducto(
                       parts.length > 1 ? parts[1] : "Desconocido",
                       "",
                       entry.getValue()[0],
                       BigDecimal.valueOf(entry.getValue()[1]));
             })
             .sorted(Comparator.comparingInt(
-                    Dashboard.TopProducto::getUnidadesVendidas).reversed())
+                    Dashboard.TopProducto::unidadesVendidas).reversed())
             .limit(limite)
             .toList();
   }

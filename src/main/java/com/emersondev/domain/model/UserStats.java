@@ -1,9 +1,18 @@
 package com.emersondev.domain.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class UserStats {
 
   private UUID id;
@@ -15,8 +24,6 @@ public class UserStats {
   private Integer totalSalesCompleted;
   private BigDecimal totalRevenueGenerated;
   private LocalDateTime joinedAt;
-
-  public UserStats() {}
 
   // Regla de negocio — calcular nivel
   public void recalcularNivel() {
@@ -35,33 +42,4 @@ public class UserStats {
     return (this.level * 500) - this.totalPoints;
   }
 
-  public UUID getId() { return id; }
-  public void setId(UUID id) { this.id = id; }
-
-  public UUID getUserId() { return userId; }
-  public void setUserId(UUID userId) { this.userId = userId; }
-
-  public Integer getTotalPoints() { return totalPoints; }
-  public void setTotalPoints(Integer t) { this.totalPoints = t; }
-
-  public Integer getLevel() { return level; }
-  public void setLevel(Integer level) { this.level = level; }
-
-  public Integer getCurrentStreak() { return currentStreak; }
-  public void setCurrentStreak(Integer c) { this.currentStreak = c; }
-
-  public Integer getLongestStreak() { return longestStreak; }
-  public void setLongestStreak(Integer l) { this.longestStreak = l; }
-
-  public Integer getTotalSalesCompleted() { return totalSalesCompleted; }
-  public void setTotalSalesCompleted(Integer t) {
-    this.totalSalesCompleted = t; }
-
-  public BigDecimal getTotalRevenueGenerated() {
-    return totalRevenueGenerated; }
-  public void setTotalRevenueGenerated(BigDecimal t) {
-    this.totalRevenueGenerated = t; }
-
-  public LocalDateTime getJoinedAt() { return joinedAt; }
-  public void setJoinedAt(LocalDateTime j) { this.joinedAt = j; }
 }

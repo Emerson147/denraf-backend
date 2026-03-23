@@ -31,6 +31,7 @@ public class Producto {
   private String status;
   private LocalDateTime createdAt;
   private LocalDateTime updatedAt;
+  private List<Variante> variantes;
 
   // Reglas de negocio del dominio
   public boolean tieneStockBajo() {
@@ -44,4 +45,8 @@ public class Producto {
   public BigDecimal calcularGanancia() {
     return this.price.subtract(this.cost);
   }
+
+
+
+
 }

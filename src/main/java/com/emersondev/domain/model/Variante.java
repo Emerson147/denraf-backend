@@ -1,7 +1,16 @@
 package com.emersondev.domain.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.util.UUID;
 
+@Getter
+@Setter
+@AllArgsConstructor
+@NoArgsConstructor
 public class Variante {
 
   private UUID id;
@@ -10,8 +19,6 @@ public class Variante {
   private String color;
   private Integer stock;
   private String barcode;
-
-  public Variante() {}
 
   // Regla de negocio — tiene stock disponible
   public boolean tieneStock() {
@@ -28,21 +35,4 @@ public class Variante {
     this.stock -= cantidad;
   }
 
-  public UUID getId() { return id; }
-  public void setId(UUID id) { this.id = id; }
-
-  public UUID getProductId() { return productId; }
-  public void setProductId(UUID productId) { this.productId = productId; }
-
-  public String getSize() { return size; }
-  public void setSize(String size) { this.size = size; }
-
-  public String getColor() { return color; }
-  public void setColor(String color) { this.color = color; }
-
-  public Integer getStock() { return stock; }
-  public void setStock(Integer stock) { this.stock = stock; }
-
-  public String getBarcode() { return barcode; }
-  public void setBarcode(String barcode) { this.barcode = barcode; }
 }

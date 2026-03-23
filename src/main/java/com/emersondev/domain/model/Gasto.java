@@ -1,9 +1,18 @@
 package com.emersondev.domain.model;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class Gasto {
 
   private UUID id;
@@ -13,8 +22,6 @@ public class Gasto {
   private String receipt;
   private UUID userId;
   private LocalDateTime createdAt;
-
-  public Gasto() {}
 
   // Regla de negocio — nombre legible de categoría
   public String getCategoryLabel() {
@@ -27,24 +34,4 @@ public class Gasto {
     };
   }
 
-  public UUID getId() { return id; }
-  public void setId(UUID id) { this.id = id; }
-
-  public String getDescription() { return description; }
-  public void setDescription(String d) { this.description = d; }
-
-  public BigDecimal getAmount() { return amount; }
-  public void setAmount(BigDecimal amount) { this.amount = amount; }
-
-  public String getCategory() { return category; }
-  public void setCategory(String category) { this.category = category; }
-
-  public String getReceipt() { return receipt; }
-  public void setReceipt(String receipt) { this.receipt = receipt; }
-
-  public UUID getUserId() { return userId; }
-  public void setUserId(UUID userId) { this.userId = userId; }
-
-  public LocalDateTime getCreatedAt() { return createdAt; }
-  public void setCreatedAt(LocalDateTime c) { this.createdAt = c; }
 }

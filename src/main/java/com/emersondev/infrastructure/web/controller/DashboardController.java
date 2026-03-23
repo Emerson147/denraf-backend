@@ -61,10 +61,10 @@ public class DashboardController {
               .stream().map(tp -> {
                 var tpr = new DashboardResponse
                         .TopProductoResponse();
-                tpr.setNombre(tp.getNombre());
-                tpr.setCategoria(tp.getCategoria());
-                tpr.setUnidadesVendidas(tp.getUnidadesVendidas());
-                tpr.setIngresos(tp.getIngresos());
+                tpr.setNombre(tp.nombre());
+                tpr.setCategoria(tp.categoria());
+                tpr.setUnidadesVendidas(tp.unidadesVendidas());
+                tpr.setIngresos(tp.ingresos());
                 return tpr;
               }).toList());
     }
