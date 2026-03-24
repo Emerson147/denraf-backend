@@ -5,6 +5,8 @@ import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.infrastructure.persistence.entity.ProductoEntity;
 import com.emersondev.infrastructure.persistence.mapper.ProductoMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -72,5 +74,18 @@ public class ProductoRepositoryAdapter implements ProductoRepository {
   @Override
   public boolean existsById(UUID id) {
     return jpaRepository.existsById(id);
+  }
+
+  @Override
+  public Page<Producto> findAllPaginado(Pageable pageable) {
+    return jpaRepository.findAll(pageable)
+            .map(mapper::toDomain);
+  }
+
+  @Override
+  public Page<Producto> findByCategoriaPaginado(
+          String category, Pageable pageable) {
+    return jpaRepository.findByCategoria(category, pageable)
+            .map(mapper::toDomain);
   }
 }

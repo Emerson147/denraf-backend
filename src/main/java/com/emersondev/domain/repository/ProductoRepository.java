@@ -1,6 +1,9 @@
 package com.emersondev.domain.repository;
 
 import com.emersondev.domain.model.Producto;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 
 import java.util.List;
 import java.util.Optional;
@@ -31,4 +34,8 @@ public interface ProductoRepository {
 
   // Verificar si existe
   boolean existsById(UUID id);
+
+  //Paginados
+  Page<Producto> findAllPaginado(Pageable pageable);
+  Page<Producto> findByCategoriaPaginado(String category, Pageable pageable);
 }

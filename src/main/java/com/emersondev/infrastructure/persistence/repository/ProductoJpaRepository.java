@@ -1,6 +1,8 @@
 package com.emersondev.infrastructure.persistence.repository;
 
 import com.emersondev.infrastructure.persistence.entity.ProductoEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -18,6 +20,10 @@ public interface ProductoJpaRepository extends JpaRepository<ProductoEntity, UUI
   List<ProductoEntity> findByStatus(String status);
 
   // Buscar productos con stock bajo
-  @Query("SELECT p FROM ProductoEntity p WHERE p.stock <= p.minStock")
+  @Query("SELECT p FROM ProductoEntity p WHERE p.stock <= p.minStock AND p.status = 'active'" )
   List<ProductoEntity> findProductosConStockBajo();
+
+  //Paginados
+  Page<ProductoEntity> findAll(Pageable pageable);
+  Page<ProductoEntity> findByCategoria(String categoria, Pageable pageable);
 }

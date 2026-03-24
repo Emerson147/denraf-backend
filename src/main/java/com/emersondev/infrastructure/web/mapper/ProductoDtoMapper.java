@@ -13,10 +13,7 @@ import java.util.List;
 @Component
 public class ProductoDtoMapper {
 
-  // Request → Dominio
   public Producto toDomain(ProductoRequest request) {
-    if (request == null) return null;
-
     Producto producto = new Producto();
     producto.setName(request.getName());
     producto.setCategoria(request.getCategoria());
@@ -30,11 +27,9 @@ public class ProductoDtoMapper {
     producto.setImage(request.getImage());
     producto.setBarcode(request.getBarcode());
     producto.setStatus(request.getStatus());
-
     return producto;
   }
 
-  // VarianteRequest → Variante dominio
   public List<Variante> toVariantesDomain(
           List<VarianteRequest> requests) {
     if (requests == null) return List.of();
@@ -43,20 +38,7 @@ public class ProductoDtoMapper {
             .toList();
   }
 
-  private Variante toVarianteDomain(VarianteRequest request) {
-    Variante variante = new Variante();
-    variante.setSize(request.getSize());
-    variante.setColor(request.getColor());
-    variante.setStock(request.getStock() != null
-            ? request.getStock() : 0);
-    variante.setBarcode(request.getBarcode());
-    return variante;
-  }
-
-  // Dominio → Response
   public ProductoResponse toResponse(Producto producto) {
-    if (producto == null) return null;
-
     ProductoResponse response = new ProductoResponse();
     response.setId(producto.getId());
     response.setName(producto.getName());
@@ -76,10 +58,15 @@ public class ProductoDtoMapper {
     response.setStockBajo(producto.tieneStockBajo());
     response.setGanancia(producto.calcularGanancia());
 
+    if (producto.getVariantes() != null) {
+      response.setVariantes(producto.getVariantes().stream()
+              .map(this::toVarianteResponse)
+              .toList());
+    }
+
     return response;
   }
 
-  // Variante dominio → VarianteResponse
   public VarianteResponse toVarianteResponse(Variante variante) {
     VarianteResponse response = new VarianteResponse();
     response.setId(variante.getId());
@@ -90,5 +77,15 @@ public class ProductoDtoMapper {
     response.setBarcode(variante.getBarcode());
     response.setTieneStock(variante.tieneStock());
     return response;
+  }
+
+  private Variante toVarianteDomain(VarianteRequest request) {
+    Variante variante = new Variante();
+    variante.setSize(request.getSize());
+    variante.setColor(request.getColor());
+    variante.setStock(request.getStock() != null
+            ? request.getStock() : 0);
+    variante.setBarcode(request.getBarcode());
+    return variante;
   }
 }
