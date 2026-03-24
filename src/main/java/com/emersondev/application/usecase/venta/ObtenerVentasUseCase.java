@@ -5,6 +5,9 @@ import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.repository.VentaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,9 +21,29 @@ public class ObtenerVentasUseCase {
 
   private final VentaRepository ventaRepository;
 
-  public List<Venta> obtenerTodas() {
-    log.info("Obteniendo todas las ventas");
-    return ventaRepository.findAll();
+  public Page<Venta> obtenerTodos(
+          String status,
+          LocalDateTime desde,
+          LocalDateTime hasta,
+          Pageable pageable) {
+
+    //Con fechas
+    if (desde != null && hasta != null) {
+      return new PageImpl<>(
+              ventaRepository.findByFecha(desde, hasta),
+              pageable,
+              ventaRepository.findByFecha(desde, hasta).size());
+    }
+
+    // Con status
+    if (status != null) {
+      return ventaRepository
+              .findByStatusPaginado(status,  pageable);
+    }
+
+    // Sin filtros
+    return ventaRepository.findAllPaginado(pageable);
+
   }
 
   public Venta obtenerPorId(UUID id) {

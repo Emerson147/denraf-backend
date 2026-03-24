@@ -1,6 +1,8 @@
 package com.emersondev.infrastructure.persistence.repository;
 
 import com.emersondev.infrastructure.persistence.entity.VentaEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -24,4 +26,9 @@ public interface VentaJpaRepository extends JpaRepository<VentaEntity, UUID> {
   List<VentaEntity> findByFecha(
           @Param("desde") LocalDateTime desde,
           @Param("hasta") LocalDateTime hasta);
+
+
+  Page<VentaEntity> findAll(Pageable pageable);
+  Page<VentaEntity> findByStatus(String status, Pageable pageable);
+
 }

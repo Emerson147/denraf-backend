@@ -11,6 +11,10 @@ import com.emersondev.infrastructure.web.mapper.ClienteDtoMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -41,15 +45,21 @@ public class ClienteController {
 
   // GET /api/clientes
   @GetMapping
-  public ResponseEntity<List<ClienteResponse>> obtenerTodos(
-          @RequestParam(required = false) String tier) {
+  public ResponseEntity<Page<ClienteResponse>> obtenerTodos(
+          @RequestParam(required = false) String tier,
+          @RequestParam(defaultValue = "0") int page,
+          @RequestParam(defaultValue = "10") int size,
+          @RequestParam(defaultValue = "createdAt") String sortBy,
+          @RequestParam(defaultValue = "desc") String sortDir) {
 
-    List<Cliente> clientes = tier != null
-            ? obtenerClientesUseCase.obtenerPorTier(tier)
-            : obtenerClientesUseCase.obtenerTodos();
+    Pageable pageable = PageRequest.of(page, size,
+            sortDir.equalsIgnoreCase("asc")
+            ? Sort.by(sortBy).ascending()
+            : Sort.by(sortBy).descending());
 
-    return ResponseEntity.ok(clientes.stream()
-            .map(mapper::toResponse).toList());
+    return ResponseEntity.ok(obtenerClientesUseCase
+            .obtenerTodos(tier, pageable)
+            .map(mapper::toResponse));
   }
 
   // GET /api/clientes/{id}

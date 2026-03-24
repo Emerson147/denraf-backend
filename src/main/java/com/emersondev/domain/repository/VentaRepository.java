@@ -1,6 +1,8 @@
 package com.emersondev.domain.repository;
 
 import com.emersondev.domain.model.Venta;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,4 +31,8 @@ public interface VentaRepository {
 
   // Para generar número de venta — cuántas ventas hay
   Long countAll();
+
+  // Agregar al puerto
+  Page<Venta> findAllPaginado(Pageable pageable);
+  Page<Venta> findByStatusPaginado(String status, Pageable pageable);
 }

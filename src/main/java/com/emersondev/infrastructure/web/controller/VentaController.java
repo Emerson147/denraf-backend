@@ -9,6 +9,7 @@ import com.emersondev.infrastructure.web.dto.response.VentaResponse;
 import com.emersondev.infrastructure.web.mapper.VentaDtoMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/ventas")
@@ -41,30 +43,28 @@ public class VentaController {
 
   // GET /api/ventas
   @GetMapping
-  public ResponseEntity<List<VentaResponse>> obtenerTodas(
+  public ResponseEntity<Page<VentaResponse>> obtenerTodas(
+          @RequestParam(required = false) String status,
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           LocalDateTime desde,
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           LocalDateTime hasta,
-          @RequestParam(required = false) String status) {
+          @RequestParam(defaultValue = "0") int page,
+          @RequestParam(defaultValue = "10") int size,
+          @RequestParam(defaultValue = "createdAt") String sortBy,
+          @RequestParam(defaultValue = "desc") String sortDir) {
 
-    List<Venta> ventas;
+    Pageable pageable = PageRequest.of(page, size,
+            sortDir.equalsIgnoreCase("asc")
+                    ? Sort.by(sortBy).ascending()
+                    : Sort.by(sortBy).descending());
 
-    if (desde != null && hasta != null) {
-      ventas = obtenerVentasUseCase.obtenerPorFecha(desde, hasta);
-    } else if (status != null) {
-      ventas = obtenerVentasUseCase.obtenerPorStatus(status);
-    } else {
-      ventas = obtenerVentasUseCase.obtenerTodas();
-    }
-
-    List<VentaResponse> response = ventas.stream()
-            .map(mapper::toResponse)
-            .toList();
-
-    return ResponseEntity.ok(response);
+    return ResponseEntity.ok(
+            obtenerVentasUseCase
+                    . obtenerTodos(status, desde, hasta, pageable)
+                    .map(mapper::toResponse));
   }
 
   // GET /api/ventas/{id}

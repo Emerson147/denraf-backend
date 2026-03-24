@@ -4,6 +4,8 @@ import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.repository.VentaRepository;
 import com.emersondev.infrastructure.persistence.mapper.VentaMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Component;
 
@@ -68,5 +70,15 @@ public class VentaRepositoryAdapter implements VentaRepository {
   @Override
   public Long countAll() {
     return jpaRepository.count();
+  }
+
+  @Override
+  public Page<Venta> findAllPaginado(Pageable pageable) {
+    return jpaRepository.findAll(pageable).map(mapper::toDomain);
+  }
+
+  @Override
+  public Page<Venta> findByStatusPaginado(String status, Pageable pageable) {
+    return jpaRepository.findByStatus(status, pageable).map(mapper::toDomain);
   }
 }

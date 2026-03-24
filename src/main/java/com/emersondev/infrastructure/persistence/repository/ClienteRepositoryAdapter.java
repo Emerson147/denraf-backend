@@ -4,6 +4,8 @@ import com.emersondev.domain.model.Cliente;
 import com.emersondev.domain.repository.ClienteRepository;
 import com.emersondev.infrastructure.persistence.mapper.ClienteMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -53,5 +55,15 @@ public class ClienteRepositoryAdapter implements ClienteRepository {
   @Override
   public boolean existsById(UUID id) {
     return jpaRepository.existsById(id);
+  }
+
+  @Override
+  public Page<Cliente> findAllPaginado(Pageable pageable) {
+    return jpaRepository.findAll(pageable).map(mapper::toDomain);
+  }
+
+  @Override
+  public Page<Cliente> findByTierPaginado(String tier, Pageable pageable) {
+    return jpaRepository.findByTier(tier, pageable).map(mapper::toDomain);
   }
 }

@@ -5,6 +5,8 @@ import com.emersondev.domain.model.Cliente;
 import com.emersondev.domain.repository.ClienteRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,8 +20,11 @@ public class ObtenerClientesUseCase {
 
   private final ClienteRepository clienteRepository;
 
-  public List<Cliente> obtenerTodos() {
-    return clienteRepository.findAll();
+  public Page<Cliente> obtenerTodos(String tier, Pageable pageable) {
+      return tier != null
+            ? clienteRepository.findByTierPaginado(
+              tier, pageable)
+            : clienteRepository.findAllPaginado(pageable);
   }
 
   public Optional<Cliente> obtenerPorId(UUID id) {
