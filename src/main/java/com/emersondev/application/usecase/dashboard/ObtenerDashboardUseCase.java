@@ -119,7 +119,7 @@ public class ObtenerDashboardUseCase {
 
     // TOP PRODUCTOS
     dashboard.setTopProductos(calcularTopProductos(
-            ventasSemana, 5));
+            ventasSemana, productos, 5));
 
     // VENTAS POR DÍA
     dashboard.setVentasPorDia(calcularVentasPorDia(ventasSemana));
@@ -262,7 +262,7 @@ public class ObtenerDashboardUseCase {
   }
 
   private List<Dashboard.TopProducto> calcularTopProductos(
-          List<Venta> ventas, int limite) {
+          List<Venta> ventas,List<Producto> productos, int limite) {
 
     // Agrupar items por producto
     Map<String, int[]> productoStats = new HashMap<>();
@@ -284,14 +284,21 @@ public class ObtenerDashboardUseCase {
     return productoStats.entrySet().stream()
             .map(entry -> {
               String[] parts = entry.getKey().split("\\|");
-              return  new Dashboard.TopProducto(
-                      parts.length > 1 ? parts[1] : "Desconocido",
-                      "",
+              String nombre = parts.length > 1
+                      ? parts[1] : "Desconocido";
+              String categoria = productos.stream()
+                      .filter(p -> p.getName().equals(nombre))
+                      .map(Producto::getCategoria)
+                      .findFirst()
+                      .orElse("");
+              return new Dashboard.TopProducto(
+                      nombre,
+                      categoria,
                       entry.getValue()[0],
                       BigDecimal.valueOf(entry.getValue()[1]));
             })
-            .sorted(Comparator.comparingInt(
-                    Dashboard.TopProducto::unidadesVendidas).reversed())
+            .sorted(Comparator.comparing(
+                    Dashboard.TopProducto::ingresos).reversed())
             .limit(limite)
             .toList();
   }
