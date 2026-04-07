@@ -17,6 +17,7 @@ public class VarianteMapper {
     entity.setColor(variante.getColor());
     entity.setStock(variante.getStock());
     entity.setBarcode(variante.getBarcode());
+    entity.setVersion(variante.getVersion() != null ? variante.getVersion() : 0L);
 
     return entity;
   }
@@ -31,6 +32,7 @@ public class VarianteMapper {
     variante.setColor(entity.getColor());
     variante.setStock(entity.getStock());
     variante.setBarcode(entity.getBarcode());
+    variante.setVersion(entity.getVersion() != null ? entity.getVersion() : 0L);
 
     return variante;
   }

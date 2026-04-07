@@ -18,12 +18,12 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -64,6 +64,7 @@ public class AuthController {
 
     return ResponseEntity.ok(new AuthResponse(
             token,
+            usuario.getId() != null ? usuario.getId().toString() : null,
             usuario.getEmail(),
             usuario.getNombre(),
             usuario.getRol(),
@@ -104,9 +105,30 @@ public class AuthController {
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(new AuthResponse(
                     token,
+                    creado.getId() != null ? creado.getId().toString() : null,
                     creado.getEmail(),
                     creado.getNombre(),
                     creado.getRol(),
                     86400000L));
+  }
+
+  // GET: /api/auth/users
+  @GetMapping("/users")
+  public ResponseEntity<List<Map<String, String>>> getLoginUsers() {
+    // Pedimos todos los usuarios a la base de datos
+    List<Usuario> usuarios = usuarioRepository.findAll();
+
+    // Mapeamos solo la información segura (sin el password/PIN)
+    List<Map<String, String>> response = usuarios.stream()
+            .filter(Usuario::isActivo) // Solo mostramos los activos
+            .map(u -> Map.of(
+                    "id", u.getId() != null ? u.getId().toString() : "",
+                    "nombre", u.getNombre(),
+                    "email", u.getEmail(),
+                    "rol", u.getRol()
+            ))
+            .collect(Collectors.toList());
+
+    return ResponseEntity.ok(response);
   }
 }

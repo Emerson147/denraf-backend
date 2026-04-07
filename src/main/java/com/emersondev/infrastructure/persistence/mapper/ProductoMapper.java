@@ -25,6 +25,7 @@ public class ProductoMapper {
     entity.setImage(producto.getImage());
     entity.setBarcode(producto.getBarcode());
     entity.setStatus(producto.getStatus());
+    entity.setVersion(producto.getVersion() != null ? producto.getVersion() : 0L);
     entity.setCreatedAt(producto.getCreatedAt());
     entity.setUpdatedAt(producto.getUpdatedAt());
 
@@ -49,6 +50,7 @@ public class ProductoMapper {
     producto.setImage(entity.getImage());
     producto.setBarcode(entity.getBarcode());
     producto.setStatus(entity.getStatus());
+    producto.setVersion(entity.getVersion() != null ? entity.getVersion() : 0L);
     producto.setCreatedAt(entity.getCreatedAt());
     producto.setUpdatedAt(entity.getUpdatedAt());
 

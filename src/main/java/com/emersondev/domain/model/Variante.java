@@ -19,6 +19,7 @@ public class Variante {
   private String color;
   private Integer stock;
   private String barcode;
+  private Long version;
 
   // Regla de negocio — tiene stock disponible
   public boolean tieneStock() {

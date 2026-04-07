@@ -16,7 +16,7 @@ public class ProductoDtoMapper {
   public Producto toDomain(ProductoRequest request) {
     Producto producto = new Producto();
     producto.setName(request.getName());
-    producto.setCategoria(request.getCategoria());
+    producto.setCategoria(request.getCategory());
     producto.setBrand(request.getBrand());
     producto.setPrice(request.getPrice());
     producto.setCost(request.getCost());
@@ -42,7 +42,7 @@ public class ProductoDtoMapper {
     ProductoResponse response = new ProductoResponse();
     response.setId(producto.getId());
     response.setName(producto.getName());
-    response.setCategoria(producto.getCategoria());
+    response.setCategory(producto.getCategoria());
     response.setBrand(producto.getBrand());
     response.setPrice(producto.getPrice());
     response.setCost(producto.getCost());
@@ -59,7 +59,7 @@ public class ProductoDtoMapper {
     response.setGanancia(producto.calcularGanancia());
 
     if (producto.getVariantes() != null) {
-      response.setVariantes(producto.getVariantes().stream()
+      response.setVariants(producto.getVariantes().stream()
               .map(this::toVarianteResponse)
               .toList());
     }

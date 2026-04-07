@@ -44,7 +44,7 @@ public class ProductoController {
 
     Producto creado = crearProductoUseCase.ejecutar(
             mapper.toDomain(request),
-            mapper.toVariantesDomain(request.getVariantes()));
+            mapper.toVariantesDomain(request.getVariants()));
 
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(mapper.toResponse(

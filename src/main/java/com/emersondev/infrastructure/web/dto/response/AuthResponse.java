@@ -3,6 +3,7 @@ package com.emersondev.infrastructure.web.dto.response;
 public class AuthResponse {
 
   private String token;
+  private String id;
   private String email;
   private String nombre;
   private String rol;
@@ -11,8 +12,9 @@ public class AuthResponse {
   public AuthResponse() {
   }
 
-  public AuthResponse(String token, String email, String nombre, String rol, long expiresIn) {
+  public AuthResponse(String token, String id, String email, String nombre, String rol, long expiresIn) {
     this.token = token;
+    this.id = id;
     this.email = email;
     this.nombre = nombre;
     this.rol = rol;
@@ -25,6 +27,14 @@ public class AuthResponse {
 
   public void setToken(String token) {
     this.token = token;
+  }
+
+  public String getId() {
+    return id;
+  }
+
+  public void setId(String id) {
+    this.id = id;
   }
 
   public String getEmail() {

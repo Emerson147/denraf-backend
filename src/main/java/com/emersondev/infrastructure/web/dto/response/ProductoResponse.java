@@ -18,7 +18,7 @@ public class ProductoResponse {
 
   private UUID id;
   private String name;
-  private String categoria;
+  private String category;
   private String brand;
   private BigDecimal price;
   private BigDecimal cost;
@@ -36,5 +36,5 @@ public class ProductoResponse {
   private boolean stockBajo;
   private BigDecimal ganancia;
 
-  private List<VarianteResponse> variantes;
+  private List<VarianteResponse> variants;
 }

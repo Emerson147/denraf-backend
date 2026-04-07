@@ -125,9 +125,20 @@ public class RegistrarVentaUseCase {
         variante.descontarStock(item.getQuantity());
         varianteRepository.save(variante);
 
+        // Descontar también del stock general del producto
+        Producto producto = productoRepository
+                .findById(item.getProductId())
+                .orElseThrow(() -> new ProductoNotFoundException(
+                        item.getProductId().toString()));
+        int stockProductoAnterior = producto.getStock();
+        producto.descontarStock(item.getQuantity());
+        productoRepository.save(producto);
+
         log.info("Stock variante actualizado - {}/{} | Antes: {} | Después: {}",
                 variante.getSize(), variante.getColor(),
                 stockAnterior, variante.getStock());
+        log.info("Stock general del producto actualizado - {} | Antes: {} | Después: {}",
+                producto.getName(), stockProductoAnterior, producto.getStock());
 
       } else {
         // Sin variante — descontar del producto general
@@ -137,7 +148,7 @@ public class RegistrarVentaUseCase {
                         item.getProductId().toString()));
 
         int stockAnterior = producto.getStock();
-        producto.setStock(stockAnterior - item.getQuantity());
+        producto.descontarStock(item.getQuantity());
         productoRepository.save(producto);
 
         log.info("Stock producto actualizado - {} | Antes: {} | Después: {}",

@@ -29,6 +29,7 @@ public class Producto {
   private String image;
   private String barcode;
   private String status;
+  private Long version;
   private LocalDateTime createdAt;
   private LocalDateTime updatedAt;
   private List<Variante> variantes;
@@ -46,7 +47,10 @@ public class Producto {
     return this.price.subtract(this.cost);
   }
 
-
-
-
+  public void descontarStock(int cantidad) {
+    if (this.stock < cantidad) {
+      throw new RuntimeException("Stock insuficiente para: " + this.name);
+    }
+    this.stock -= cantidad;
+  }
 }

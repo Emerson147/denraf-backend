@@ -34,4 +34,8 @@ public class VarianteEntity {
 
   @Column(name = "barcode")
   private String barcode;
+
+  @Version
+  @Column(name = "version")
+  private Long version = 0L;
 }

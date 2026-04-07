@@ -12,7 +12,8 @@ public class WebConfig implements WebMvcConfigurer {
     registry.addMapping("/api/**")
             .allowedOrigins(
                     "http://localhost:4200",  // Angular desarrollo
-                    "http://localhost:3000"   // otro cliente si lo necesitas
+                    "http://localhost:3000",   // otro cliente si lo necesitas
+                    "http://161.35.96.206:8080" // produccion
             )
             .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
             .allowedHeaders("*")

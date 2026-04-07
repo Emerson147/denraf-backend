@@ -60,6 +60,10 @@ public class ProductoEntity {
   @Column(name = "status")
   private String status;
 
+  @Version
+  @Column(name = "version")
+  private Long version = 0L;
+
   @Column(name = "created_at")
   private LocalDateTime createdAt;
 

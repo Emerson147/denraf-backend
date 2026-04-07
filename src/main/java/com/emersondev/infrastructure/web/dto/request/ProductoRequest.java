@@ -21,7 +21,7 @@ public class ProductoRequest {
   @NotBlank(message = "El nombre es obligatorio")
   private String name;
 
-  private String categoria;
+  private String category;
   private String brand;
 
   @NotNull(message = "El precio es obligatorio")
@@ -39,5 +39,5 @@ public class ProductoRequest {
 
   // ← variantes incluidas en el mismo request
   @Valid
-  private List<VarianteRequest> variantes;
+  private List<VarianteRequest> variants;
 }

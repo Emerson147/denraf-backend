@@ -4,6 +4,7 @@ import com.emersondev.domain.model.Usuario;
 import com.emersondev.infrastructure.persistence.mapper.UsuarioMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 
 @Component
@@ -31,5 +32,11 @@ public class UsuarioRepositoryAdapter {
 
   public boolean existsByEmail(String email) {
     return jpaRepository.existsByEmail(email);
+  }
+
+
+  public List<Usuario> findAll() {
+    return jpaRepository.findAll().stream()
+            .map(mapper::toDomain).toList();
   }
 }
