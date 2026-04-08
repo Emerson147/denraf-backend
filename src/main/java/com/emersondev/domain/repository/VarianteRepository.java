@@ -16,5 +16,7 @@ public interface VarianteRepository {
 
   void deleteByProductId(UUID productId);
 
+  void deleteById(UUID id);
+
   boolean existsById(UUID id);
 }

@@ -8,6 +8,10 @@ import com.emersondev.infrastructure.web.dto.response.MovimientoResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,7 +45,7 @@ public class MovimientoController {
 
   // GET /api/movimientos
   @GetMapping
-  public ResponseEntity<List<MovimientoResponse>> obtenerTodos(
+  public ResponseEntity<Page<MovimientoResponse>> obtenerTodos(
           @RequestParam(required = false) String type,
           @RequestParam(required = false) UUID productId,
           @RequestParam(required = false)
@@ -49,24 +53,26 @@ public class MovimientoController {
           LocalDateTime desde,
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-          LocalDateTime hasta) {
+          LocalDateTime hasta,
+          @RequestParam(defaultValue = "0") int page,
+          @RequestParam(defaultValue = "10") int size,
+          @RequestParam(defaultValue = "createdAt") String sortBy,
+          @RequestParam(defaultValue = "desc") String sortDir) {
 
-    List<MovimientoInventario> movimientos;
+    Pageable pageable = PageRequest.of(page, size,
+            sortDir.equalsIgnoreCase("asc")
+                    ? Sort.by(sortBy).ascending()
+                    : Sort.by(sortBy).descending());
 
-    if (productId != null) {
-      movimientos = obtenerUseCase
-              .obtenerPorProducto(productId);
-    } else if (type != null) {
-      movimientos = obtenerUseCase.obtenerPorTipo(type);
-    } else if (desde != null && hasta != null) {
-      movimientos = obtenerUseCase
-              .obtenerPorFecha(desde, hasta);
+    Page<MovimientoInventario> movimientos;
+
+    if (type != null) {
+      movimientos = obtenerUseCase.obtenerPorTipoPaginado(type, pageable);
     } else {
-      movimientos = obtenerUseCase.obtenerTodos();
+      movimientos = obtenerUseCase.obtenerTodosPaginado(pageable);
     }
 
-    return ResponseEntity.ok(movimientos.stream()
-            .map(this::toResponse).toList());
+    return ResponseEntity.ok(movimientos.map(this::toResponse));
   }
 
   // Mappers inline — sin clase separada por simplicidad

@@ -112,7 +112,7 @@ public class ProductoController {
            mapper.toResponse(
                    obtenerProductosUseCase.obtenerPorId(
                            actualizarProductoUseCase
-                                   .ejecutar(id, mapper.toDomain(request))
+                                   .ejecutar(id, mapper.toDomain(request), mapper.toVariantesDomain(request.getVariants()))
                                            .getId())));
   }
 

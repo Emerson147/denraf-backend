@@ -1,6 +1,8 @@
 package com.emersondev.domain.repository;
 
 import com.emersondev.domain.model.MovimientoInventario;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,4 +19,7 @@ public interface MovimientoRepository {
   List<MovimientoInventario> findByFecha(
           LocalDateTime desde, LocalDateTime hasta);
   long countByType(String type);
+
+  Page<MovimientoInventario> findAllPaginado(Pageable pageable);
+  Page<MovimientoInventario> findByTypePaginado(String type, Pageable pageable);
 }

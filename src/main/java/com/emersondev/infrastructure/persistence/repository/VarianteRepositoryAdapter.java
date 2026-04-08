@@ -46,4 +46,10 @@ public class VarianteRepositoryAdapter implements VarianteRepository {
   public boolean existsById(UUID id) {
     return jpaRepository.existsById(id);
   }
+
+  @Override
+  @Transactional
+  public void deleteById(UUID id) {
+    jpaRepository.deleteById(id);
+  }
 }

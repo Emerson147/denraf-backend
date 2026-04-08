@@ -4,6 +4,8 @@ import com.emersondev.domain.model.MovimientoInventario;
 import com.emersondev.domain.repository.MovimientoRepository;
 import com.emersondev.infrastructure.persistence.mapper.MovimientoMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -58,5 +60,15 @@ public class MovimientoRepositoryAdapter
   @Override
   public long countByType(String type) {
     return jpaRepository.countByType(type);
+  }
+
+  @Override
+  public Page<MovimientoInventario> findAllPaginado(Pageable pageable) {
+    return jpaRepository.findAll(pageable).map(mapper::toDomain);
+  }
+
+  @Override
+  public Page<MovimientoInventario> findByTypePaginado(String type, Pageable pageable) {
+    return jpaRepository.findByType(type, pageable).map(mapper::toDomain);
   }
 }

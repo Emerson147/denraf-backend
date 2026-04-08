@@ -9,6 +9,8 @@ import com.emersondev.domain.model.VentaItem;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VarianteRepository;
 import com.emersondev.domain.repository.VentaRepository;
+import com.emersondev.domain.repository.ClienteRepository;
+import com.emersondev.domain.model.Cliente;
 import com.emersondev.domain.service.GamificationDomainService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +28,7 @@ public class RegistrarVentaUseCase {
   private final VentaRepository ventaRepository;
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
+  private final ClienteRepository clienteRepository;
   private final GamificationDomainService gamificationDomainService;
 
   @Transactional
@@ -61,7 +64,20 @@ public class RegistrarVentaUseCase {
       } catch (Exception e) {
         log.warn("Error verificando logros: {} ", e.getMessage());
       }
-    };
+    }
+
+    // PASO 5.5 — Verificar cliente y actualizar su LTV (Monto Gastado/Jerarquía)
+    if (venta.getCustomerId() != null) {
+      try {
+        clienteRepository.findById(venta.getCustomerId()).ifPresent(cliente -> {
+          cliente.registrarCompra(venta.getTotal());
+          clienteRepository.save(cliente);
+          log.info("LTV actualizado para el cliente {}", cliente.getId());
+        });
+      } catch (Exception e) {
+        log.warn("Error actualizando LTV del cliente: {}", e.getMessage());
+      }
+    }
 
     // PASO 6 — Descontar stock de cada producto
     descontarStock(itemsProcesados);
