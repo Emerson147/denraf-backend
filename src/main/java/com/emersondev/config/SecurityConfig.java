@@ -119,7 +119,7 @@ public class SecurityConfig {
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
     // Permite tu Angular local y tu posible IP remota
-    configuration.setAllowedOrigins(Arrays.asList("http://localhost:4200", "http://161.35.96.206"));
+    configuration.setAllowedOrigins(Arrays.asList("http://localhost:4200", "https://tiendas-denraf.vercel.app"));
     configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
     configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept"));
 
