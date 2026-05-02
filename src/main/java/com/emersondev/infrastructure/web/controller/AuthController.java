@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -130,5 +131,41 @@ public class AuthController {
             .collect(Collectors.toList());
 
     return ResponseEntity.ok(response);
+  }
+
+  // PUT: /api/auth/users/{id}
+  @PutMapping("/users/{id}")
+  public ResponseEntity<Map<String, String>> updateUser(
+          @PathVariable UUID id,
+          @RequestBody Map<String, String> request) {
+      
+      Usuario usuario = usuarioRepository.findById(id)
+        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+      
+      if (request.containsKey("nombre")) usuario.setNombre(request.get("nombre"));
+      if (request.containsKey("email")) {
+        // Simple validación de que si el email cambia, no esté en uso.
+        if (!usuario.getEmail().equals(request.get("email")) && usuarioRepository.existsByEmail(request.get("email"))) {
+            throw new EmailYaRegistradoException(request.get("email"));
+        }
+        usuario.setEmail(request.get("email"));
+      }
+      if (request.containsKey("rol")) usuario.setRol(request.get("rol"));
+      if (request.containsKey("password") && !request.get("password").isEmpty()) {
+          usuario.setPassword(passwordEncoder.encode(request.get("password")));
+      }
+
+      usuarioRepository.save(usuario);
+      return ResponseEntity.ok(Map.of("message", "Usuario actualizado correctamente"));
+  }
+
+  // DELETE: /api/auth/users/{id}
+  @DeleteMapping("/users/{id}")
+  public ResponseEntity<Map<String, String>> deleteUser(@PathVariable UUID id) {
+      Usuario usuario = usuarioRepository.findById(id)
+        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+      usuario.setActivo(false); // Soft Delete para no romper Foreign Keys
+      usuarioRepository.save(usuario);
+      return ResponseEntity.ok(Map.of("message", "Usuario inhabilitado con éxito"));
   }
 }

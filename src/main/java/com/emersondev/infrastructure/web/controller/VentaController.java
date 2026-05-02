@@ -20,6 +20,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import com.emersondev.infrastructure.persistence.repository.UsuarioRepositoryAdapter;
+
 @RestController
 @RequestMapping("/api/ventas")
 @RequiredArgsConstructor
@@ -29,13 +33,22 @@ public class VentaController {
   private final ObtenerVentasUseCase obtenerVentasUseCase;
   private final CancelarVentaUseCase cancelarVentaUseCase;
   private final VentaDtoMapper mapper;
+  private final UsuarioRepositoryAdapter usuarioRepository;
 
   // POST /api/ventas
   @PostMapping
   public ResponseEntity<VentaResponse> registrar(
-          @Valid @RequestBody VentaRequest request) {
+          @Valid @RequestBody VentaRequest request,
+          @AuthenticationPrincipal UserDetails userDetails) {
 
     Venta venta = mapper.toDomain(request);
+    
+    // 🔥 FORZAR Vendedor ID desde la BD real de Java (previene falsificaciones y conflictos de frontend)
+    if (userDetails != null) {
+        usuarioRepository.findByEmail(userDetails.getUsername())
+             .ifPresent(usuario -> venta.setVendedorId(usuario.getId()));
+    }
+
     Venta registrada = registrarVentaUseCase.ejecutar(venta);
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(mapper.toResponse(registrada));

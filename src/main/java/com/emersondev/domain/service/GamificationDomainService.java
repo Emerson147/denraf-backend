@@ -17,330 +17,359 @@ import java.util.*;
 @RequiredArgsConstructor
 public class GamificationDomainService {
 
-  private final AchievementRepository achievementRepository;
-  private final UserStatsRepository userStatsRepository;
-  private final GoalRepository goalRepository;
-  private final VentaRepository ventaRepository;
+        private final AchievementRepository achievementRepository;
+        private final UserStatsRepository userStatsRepository;
+        private final GoalRepository goalRepository;
+        private final VentaRepository ventaRepository;
 
-  // ============================================
-  // VERIFICAR LOGROS AL REGISTRAR VENTA
-  // ============================================
+        // ============================================
+        // VERIFICAR LOGROS AL REGISTRAR VENTA
+        // ============================================
 
-  @Transactional
-  public void verificarLogros(UUID userId, Venta ventaRegistrada) {
-    log.info("Verificando logros para usuario: {}", userId);
+        @Transactional
+        public void verificarLogros(UUID userId, Venta ventaRegistrada) {
+                log.info("Verificando logros para usuario: {}", userId);
 
-    // Obtener todas las ventas del usuario
-    List<Venta> ventasUsuario = ventaRepository
-            .findByStatus("completed").stream()
-            .filter(v -> userId.equals(v.getVendedorId())
-                    || userId.equals(v.getUserId()))
-            .toList();
+                // Obtener todas las ventas del usuario
+                List<Venta> ventasUsuario = new ArrayList<>(ventaRepository
+                                .findByStatus("completed").stream()
+                                .filter(v -> userId.equals(v.getVendedorId())
+                                                || userId.equals(v.getUserId()))
+                                .toList());
 
-    int totalVentas = ventasUsuario.size();
-    BigDecimal totalIngresos = ventasUsuario.stream()
-            .map(Venta::getTotal)
-            .filter(Objects::nonNull)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                // Asegurar que la venta actual esté incluida (prevenir problemas de caché JPA flush)
+                boolean contieneVentaActual = ventasUsuario.stream()
+                                .anyMatch(v -> v.getId() != null && v.getId().equals(ventaRegistrada.getId()));
+                
+                if (!contieneVentaActual && "completed".equals(ventaRegistrada.getStatus())) {
+                    ventasUsuario.add(ventaRegistrada);
+                }
 
-    int rachaActual = calcularRacha(ventasUsuario);
+                int totalVentas = ventasUsuario.size();
+                BigDecimal totalIngresos = ventasUsuario.stream()
+                                .map(Venta::getTotal)
+                                .filter(Objects::nonNull)
+                                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-    // Obtener logros del usuario
-    List<UserAchievement> logros = achievementRepository
-            .findByUserId(userId);
+                int rachaActual = calcularRacha(ventasUsuario);
 
-    // Verificar cada logro
-    for (UserAchievement logro : logros) {
-      if (logro.isUnlocked()) continue;
+                // Obtener logros del usuario
+                List<UserAchievement> logros = achievementRepository
+                                .findByUserId(userId);
 
-      int nuevoProgreso = calcularProgreso(
-              logro.getAchievementKey(),
-              totalVentas,
-              totalIngresos,
-              rachaActual,
-              ventaRegistrada);
+                // Verificar cada logro
+                for (UserAchievement logro : logros) {
+                        if (logro.isUnlocked())
+                                continue;
 
-      logro.setProgress(nuevoProgreso);
+                        int nuevoProgreso = calcularProgreso(
+                                        logro.getAchievementKey(),
+                                        totalVentas,
+                                        totalIngresos,
+                                        rachaActual,
+                                        ventaRegistrada);
 
-      if (logro.puedeDesbloquear()) {
-        logro.desbloquear();
-        log.info("¡Logro desbloqueado! {} para usuario {}",
-                logro.getTitle(), userId);
+                        logro.setProgress(nuevoProgreso);
 
-        // Sumar puntos al usuario
-        agregarPuntos(userId, logro.getPoints());
-      }
+                        if (logro.puedeDesbloquear()) {
+                                logro.desbloquear();
+                                log.info("¡Logro desbloqueado! {} para usuario {}",
+                                                logro.getTitle(), userId);
 
-      achievementRepository.saveUserAchievement(logro);
-    }
+                                // Sumar puntos al usuario
+                                agregarPuntos(userId, logro.getPoints());
+                        }
 
-    // Actualizar stats del usuario
-    actualizarStats(userId, totalVentas,
-            totalIngresos, rachaActual);
+                        achievementRepository.saveUserAchievement(logro);
+                }
 
-    // Actualizar metas
-    actualizarMetas(userId, totalVentas, totalIngresos);
-  }
+                // Actualizar stats del usuario
+                actualizarStats(userId, totalVentas,
+                                totalIngresos, rachaActual);
 
-  // ============================================
-  // CÁLCULO DE PROGRESO POR TIPO DE LOGRO
-  // ============================================
+                // Actualizar metas pasándole la lista entera para poder filtrar
+                actualizarMetas(userId, ventasUsuario);
+        }
 
-  private int calcularProgreso(
-          String key,
-          int totalVentas,
-          BigDecimal totalIngresos,
-          int racha,
-          Venta ventaActual) {
+        // ============================================
+        // CÁLCULO DE PROGRESO POR TIPO DE LOGRO
+        // ============================================
 
-    return switch (key) {
-      // Sales count
-      case "ach-first-sale",
-           "ach-10-sales",
-           "ach-50-sales",
-           "ach-100-sales",
-           "ach-500-sales" -> totalVentas;
+        private int calcularProgreso(
+                        String key,
+                        int totalVentas,
+                        BigDecimal totalIngresos,
+                        int racha,
+                        Venta ventaActual) {
 
-      // Revenue
-      case "ach-500-revenue",
-           "ach-2k-revenue",
-           "ach-4k-revenue",
-           "ach-5k-revenue" -> totalIngresos.intValue();
+                return switch (key) {
+                        // Sales count
+                        case "ach-first-sale",
+                                        "ach-10-sales",
+                                        "ach-50-sales",
+                                        "ach-100-sales",
+                                        "ach-500-sales" ->
+                                totalVentas;
 
-      // Streak
-      case "ach-streak-7",
-           "ach-streak-30" -> racha;
+                        // Revenue
+                        case "ach-500-revenue",
+                                        "ach-2k-revenue",
+                                        "ach-4k-revenue",
+                                        "ach-5k-revenue" ->
+                                totalIngresos.intValue();
 
-      // Big sale — venta > S/200
-      case "ach-big-sale" ->
-              ventaActual.getTotal() != null &&
-                      ventaActual.getTotal().compareTo(
-                              new BigDecimal("200")) >= 0 ? 1 : 0;
+                        // Streak
+                        case "ach-streak-7",
+                                        "ach-streak-30" ->
+                                racha;
 
-      // Early bird — venta antes de las 10am
-      case "ach-early-bird" ->
-              ventaActual.getCreatedAt() != null &&
-                      ventaActual.getCreatedAt().getHour() < 10 ? 1 : 0;
+                        // Big sale — venta > S/200
+                        case "ach-big-sale" ->
+                                ventaActual.getTotal() != null &&
+                                                ventaActual.getTotal().compareTo(
+                                                                new BigDecimal("200")) >= 0 ? 1 : 0;
 
-      default -> 0;
-    };
-  }
+                        // Early bird — venta antes de las 10am
+                        case "ach-early-bird" ->
+                                ventaActual.getCreatedAt() != null &&
+                                                ventaActual.getCreatedAt().getHour() < 10 ? 1 : 0;
 
-  // ============================================
-  // CÁLCULO DE RACHA
-  // ============================================
+                        default -> 0;
+                };
+        }
 
-  private int calcularRacha(List<Venta> ventas) {
-    if (ventas.isEmpty()) return 0;
+        // ============================================
+        // CÁLCULO DE RACHA
+        // ============================================
 
-    LocalDateTime hoy = LocalDateTime.now()
-            .truncatedTo(ChronoUnit.DAYS);
+        private int calcularRacha(List<Venta> ventas) {
+                if (ventas.isEmpty())
+                        return 0;
 
-    Set<LocalDateTime> diasConVentas = new HashSet<>();
-    ventas.forEach(v -> {
-      if (v.getCreatedAt() != null) {
-        diasConVentas.add(v.getCreatedAt()
-                .truncatedTo(ChronoUnit.DAYS));
-      }
-    });
+                LocalDateTime hoy = LocalDateTime.now()
+                                .truncatedTo(ChronoUnit.DAYS);
 
-    int racha = 0;
-    LocalDateTime diaActual = hoy;
+                Set<LocalDateTime> diasConVentas = new HashSet<>();
+                ventas.forEach(v -> {
+                        if (v.getCreatedAt() != null) {
+                                diasConVentas.add(v.getCreatedAt()
+                                                .truncatedTo(ChronoUnit.DAYS));
+                        }
+                });
 
-    while (diasConVentas.contains(diaActual)) {
-      racha++;
-      diaActual = diaActual.minusDays(1);
-    }
+                int racha = 0;
+                LocalDateTime diaActual = hoy;
 
-    return racha;
-  }
+                while (diasConVentas.contains(diaActual)) {
+                        racha++;
+                        diaActual = diaActual.minusDays(1);
+                }
 
-  // ============================================
-  // ACTUALIZAR STATS DEL USUARIO
-  // ============================================
+                return racha;
+        }
 
-  private void actualizarStats(
-          UUID userId,
-          int totalVentas,
-          BigDecimal totalIngresos,
-          int rachaActual) {
+        // ============================================
+        // ACTUALIZAR STATS DEL USUARIO
+        // ============================================
 
-    UserStats stats = userStatsRepository
-            .findByUserId(userId)
-            .orElseGet(() -> {
-              UserStats nuevo = new UserStats();
-              nuevo.setUserId(userId);
-              nuevo.setTotalPoints(0);
-              nuevo.setLevel(1);
-              nuevo.setCurrentStreak(0);
-              nuevo.setLongestStreak(0);
-              nuevo.setJoinedAt(LocalDateTime.now());
-              return nuevo;
-            });
+        private void actualizarStats(
+                        UUID userId,
+                        int totalVentas,
+                        BigDecimal totalIngresos,
+                        int rachaActual) {
 
-    stats.setTotalSalesCompleted(totalVentas);
-    stats.setTotalRevenueGenerated(totalIngresos);
-    stats.setCurrentStreak(rachaActual);
+                UserStats stats = userStatsRepository
+                                .findByUserId(userId)
+                                .orElseGet(() -> {
+                                        UserStats nuevo = new UserStats();
+                                        nuevo.setUserId(userId);
+                                        nuevo.setTotalPoints(0);
+                                        nuevo.setLevel(1);
+                                        nuevo.setCurrentStreak(0);
+                                        nuevo.setLongestStreak(0);
+                                        nuevo.setJoinedAt(LocalDateTime.now());
+                                        return nuevo;
+                                });
 
-    if (rachaActual > (stats.getLongestStreak() != null
-            ? stats.getLongestStreak() : 0)) {
-      stats.setLongestStreak(rachaActual);
-    }
+                stats.setTotalSalesCompleted(totalVentas);
+                stats.setTotalRevenueGenerated(totalIngresos);
+                stats.setCurrentStreak(rachaActual);
 
-    userStatsRepository.save(stats);
-  }
+                if (rachaActual > (stats.getLongestStreak() != null
+                                ? stats.getLongestStreak()
+                                : 0)) {
+                        stats.setLongestStreak(rachaActual);
+                }
 
-  private void agregarPuntos(UUID userId, int puntos) {
-    UserStats stats = userStatsRepository
-            .findByUserId(userId)
-            .orElseGet(() -> {
-              UserStats nuevo = new UserStats();
-              nuevo.setUserId(userId);
-              nuevo.setTotalPoints(0);
-              nuevo.setLevel(1);
-              nuevo.setJoinedAt(LocalDateTime.now());
-              return nuevo;
-            });
+                userStatsRepository.save(stats);
+        }
 
-    stats.agregarPuntos(puntos);
-    userStatsRepository.save(stats);
-    log.info("+{} puntos para usuario {}. Total: {}",
-            puntos, userId, stats.getTotalPoints());
-  }
+        private void agregarPuntos(UUID userId, int puntos) {
+                UserStats stats = userStatsRepository
+                                .findByUserId(userId)
+                                .orElseGet(() -> {
+                                        UserStats nuevo = new UserStats();
+                                        nuevo.setUserId(userId);
+                                        nuevo.setTotalPoints(0);
+                                        nuevo.setLevel(1);
+                                        nuevo.setJoinedAt(LocalDateTime.now());
+                                        return nuevo;
+                                });
 
-  // ============================================
-  // ACTUALIZAR METAS
-  // ============================================
+                stats.agregarPuntos(puntos);
+                userStatsRepository.save(stats);
+                log.info("+{} puntos para usuario {}. Total: {}",
+                                puntos, userId, stats.getTotalPoints());
+        }
 
-  private void actualizarMetas(
-          UUID userId,
-          int totalVentas,
-          BigDecimal totalIngresos) {
+        // ============================================
+        // ACTUALIZAR METAS
+        // ============================================
 
-    List<Goal> metas = goalRepository
-            .findByUserIdAndStatus(userId, "active");
+        private void actualizarMetas(
+                        UUID userId,
+                        List<Venta> ventasUsuario) {
 
-    LocalDateTime ahora = LocalDateTime.now();
+                log.info("📊 Actualizando metas para usuario {} con {} ventas en histórico", 
+                        userId, ventasUsuario.size());
 
-    for (Goal meta : metas) {
-      // Verificar que la meta no ha expirado
-      if (meta.getEndDate() != null &&
-              ahora.isAfter(meta.getEndDate())) {
-        meta.setStatus("failed");
-        goalRepository.save(meta);
-        continue;
-      }
+                List<Goal> metas = goalRepository
+                                .findByUserIdAndStatus(userId, "active");
 
-      // Calcular progreso según métrica
-      int nuevoProgreso = switch (meta.getMetric()) {
-        case "sales_count" -> totalVentas;
-        case "revenue" -> totalIngresos.intValue();
-        default -> 0;
-      };
+                LocalDateTime ahora = LocalDateTime.now();
 
-      meta.setCurrent(nuevoProgreso);
+                for (Goal meta : metas) {
+                        // Verificar que la meta no ha expirado
+                        if (meta.getEndDate() != null &&
+                                        ahora.isAfter(meta.getEndDate())) {
+                                meta.setStatus("failed");
+                                goalRepository.save(meta);
+                                continue;
+                        }
 
-      if (meta.estaCompleta()) {
-        meta.setStatus("completed");
-        log.info("¡Meta completada! {} para usuario {}",
-                meta.getTitle(), userId);
-      }
+                        // Filtrar las ventas que ESTÉN dentro del periodo de la meta
+                        List<Venta> ventasEnPeriodo = ventasUsuario.stream()
+                                        .filter(v -> v.getCreatedAt() != null && 
+                                                     !v.getCreatedAt().isBefore(meta.getStartDate()) && 
+                                                     (meta.getEndDate() == null || !v.getCreatedAt().isAfter(meta.getEndDate())))
+                                        .toList();
 
-      goalRepository.save(meta);
-    }
-  }
+                        int totalVentasPeriodo = ventasEnPeriodo.size();
+                        BigDecimal totalIngresosPeriodo = ventasEnPeriodo.stream()
+                                        .map(Venta::getTotal)
+                                        .filter(Objects::nonNull)
+                                        .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-  // ============================================
-  // INICIALIZAR LOGROS PARA NUEVO USUARIO
-  // ============================================
+                        // Calcular progreso según métrica EN EL PERIODO
+                        int nuevoProgreso = switch (meta.getMetric()) {
+                                case "sales_count" -> totalVentasPeriodo;
+                                case "revenue" -> totalIngresosPeriodo.intValue();
+                                default -> 0;
+                        };
 
-  @Transactional
-  public void inicializarLogrosUsuario(UUID userId) {
-    log.info("Inicializando logros para usuario: {}", userId);
+                        meta.setCurrent(nuevoProgreso);
 
-    List<Achievement> todosLosLogros =
-            achievementRepository.findAll();
+                        if (meta.estaCompleta()) {
+                                meta.setStatus("completed");
+                                log.info("¡Meta completada! {} para usuario {}",
+                                                meta.getTitle(), userId);
+                        }
 
-    for (Achievement logro : todosLosLogros) {
-      // Verificar que no exista ya
-      boolean yaExiste = achievementRepository
-              .findByUserIdAndKey(userId,
-                      logro.getAchievementKey())
-              .isPresent();
+                        goalRepository.save(meta);
+                }
+        }
 
-      if (!yaExiste) {
-        UserAchievement ua = new UserAchievement();
-        ua.setUserId(userId);
-        ua.setAchievementId(logro.getId());
-        ua.setAchievementKey(logro.getAchievementKey());
-        ua.setTitle(logro.getTitle());
-        ua.setDescription(logro.getDescription());
-        ua.setIcon(logro.getIcon());
-        ua.setCategory(logro.getCategory());
-        ua.setTier(logro.getTier());
-        ua.setRequirement(logro.getRequirement());
-        ua.setPoints(logro.getPoints());
-        ua.setProgress(0);
-        ua.setUnlocked(false);
+        // ============================================
+        // INICIALIZAR LOGROS PARA NUEVO USUARIO
+        // ============================================
 
-        achievementRepository.saveUserAchievement(ua);
-      }
-    }
+        @Transactional
+        public void inicializarLogrosUsuario(UUID userId) {
+                log.info("Inicializando logros para usuario: {}", userId);
 
-    // Inicializar stats
-    userStatsRepository.findByUserId(userId).orElseGet(() -> {
-      UserStats stats = new UserStats();
-      stats.setUserId(userId);
-      stats.setTotalPoints(0);
-      stats.setLevel(1);
-      stats.setCurrentStreak(0);
-      stats.setLongestStreak(0);
-      stats.setTotalSalesCompleted(0);
-      stats.setTotalRevenueGenerated(BigDecimal.ZERO);
-      stats.setJoinedAt(LocalDateTime.now());
-      return userStatsRepository.save(stats);
-    });
+                List<Achievement> todosLosLogros = achievementRepository.findAll();
 
-    // Inicializar metas por defecto
-    inicializarMetasDefecto(userId);
-  }
+                for (Achievement logro : todosLosLogros) {
+                        // Verificar que no exista ya
+                        boolean yaExiste = achievementRepository
+                                        .findByUserIdAndKey(userId,
+                                                        logro.getAchievementKey())
+                                        .isPresent();
 
-  private void inicializarMetasDefecto(UUID userId) {
-    List<Goal> metasExistentes = goalRepository
-            .findByUserIdAndStatus(userId, "active");
+                        if (!yaExiste) {
+                                UserAchievement ua = new UserAchievement();
+                                ua.setUserId(userId);
+                                ua.setAchievementId(logro.getId());
+                                ua.setAchievementKey(logro.getAchievementKey());
+                                ua.setTitle(logro.getTitle());
+                                ua.setDescription(logro.getDescription());
+                                ua.setIcon(logro.getIcon());
+                                ua.setCategory(logro.getCategory());
+                                ua.setTier(logro.getTier());
+                                ua.setRequirement(logro.getRequirement());
+                                ua.setPoints(logro.getPoints());
+                                ua.setProgress(0);
+                                ua.setUnlocked(false);
 
-    if (!metasExistentes.isEmpty()) return;
+                                achievementRepository.saveUserAchievement(ua);
+                        }
+                }
 
-    LocalDateTime ahora = LocalDateTime.now();
+                // Inicializar stats
+                userStatsRepository.findByUserId(userId).orElseGet(() -> {
+                        UserStats stats = new UserStats();
+                        stats.setUserId(userId);
+                        stats.setTotalPoints(0);
+                        stats.setLevel(1);
+                        stats.setCurrentStreak(0);
+                        stats.setLongestStreak(0);
+                        stats.setTotalSalesCompleted(0);
+                        stats.setTotalRevenueGenerated(BigDecimal.ZERO);
+                        stats.setJoinedAt(LocalDateTime.now());
+                        return userStatsRepository.save(stats);
+                });
 
-    // Meta semanal
-    Goal metaSemanal = new Goal();
-    metaSemanal.setUserId(userId);
-    metaSemanal.setTitle("Meta Semanal");
-    metaSemanal.setDescription("10 ventas esta semana");
-    metaSemanal.setType("weekly");
-    metaSemanal.setMetric("sales_count");
-    metaSemanal.setTarget(10);
-    metaSemanal.setCurrent(0);
-    metaSemanal.setStartDate(ahora);
-    metaSemanal.setEndDate(ahora.plusDays(7));
-    metaSemanal.setStatus("active");
-    goalRepository.save(metaSemanal);
+                // Inicializar metas por defecto
+                inicializarMetasDefecto(userId);
+        }
 
-    // Meta mensual
-    Goal metaMensual = new Goal();
-    metaMensual.setUserId(userId);
-    metaMensual.setTitle("Meta Mensual");
-    metaMensual.setDescription("S/ 4,000 en ventas este mes");
-    metaMensual.setType("monthly");
-    metaMensual.setMetric("revenue");
-    metaMensual.setTarget(4000);
-    metaMensual.setCurrent(0);
-    metaMensual.setStartDate(ahora.withDayOfMonth(1)
-            .withHour(0).withMinute(0));
-    metaMensual.setEndDate(ahora.plusMonths(1)
-            .withDayOfMonth(1).minusDays(1));
-    metaMensual.setStatus("active");
-    goalRepository.save(metaMensual);
-  }
+        public void inicializarMetasDefecto(UUID userId) {
+                List<Goal> metasExistentes = goalRepository
+                                .findByUserIdAndStatus(userId, "active");
+
+                if (!metasExistentes.isEmpty())
+                        return;
+
+                LocalDateTime ahora = LocalDateTime.now();
+
+                // Meta semanal
+                Goal metaSemanal = new Goal();
+                metaSemanal.setUserId(userId);
+                metaSemanal.setTitle("Meta Semanal");
+                metaSemanal.setDescription("10 ventas esta semana");
+                metaSemanal.setType("weekly");
+                metaSemanal.setMetric("sales_count");
+                metaSemanal.setTarget(10);
+                metaSemanal.setCurrent(0);
+                metaSemanal.setStartDate(ahora);
+                metaSemanal.setEndDate(ahora.plusDays(7));
+                metaSemanal.setStatus("active");
+                goalRepository.save(metaSemanal);
+
+                // Meta mensual
+                Goal metaMensual = new Goal();
+                metaMensual.setUserId(userId);
+                metaMensual.setTitle("Meta Mensual");
+                metaMensual.setDescription("S/ 4,000 en ventas este mes");
+                metaMensual.setType("monthly");
+                metaMensual.setMetric("revenue");
+                metaMensual.setTarget(4000);
+                metaMensual.setCurrent(0);
+                metaMensual.setStartDate(ahora.withDayOfMonth(1)
+                                .withHour(0).withMinute(0));
+                metaMensual.setEndDate(ahora.plusMonths(1)
+                                .withDayOfMonth(1).minusDays(1));
+                metaMensual.setStatus("active");
+                goalRepository.save(metaMensual);
+        }
 }

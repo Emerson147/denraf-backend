@@ -14,29 +14,33 @@ public class UsuarioRepositoryAdapter {
   private final UsuarioMapper mapper;
 
   public UsuarioRepositoryAdapter(
-          UsuarioJpaRepository jpaRepository,
-          UsuarioMapper mapper) {
+      UsuarioJpaRepository jpaRepository,
+      UsuarioMapper mapper) {
     this.jpaRepository = jpaRepository;
     this.mapper = mapper;
   }
 
   public Usuario save(Usuario usuario) {
     return mapper.toDomain(
-            jpaRepository.save(mapper.toEntity(usuario)));
+        jpaRepository.save(mapper.toEntity(usuario)));
   }
 
   public Optional<Usuario> findByEmail(String email) {
     return jpaRepository.findByEmail(email)
-            .map(mapper::toDomain);
+        .map(mapper::toDomain);
   }
 
   public boolean existsByEmail(String email) {
     return jpaRepository.existsByEmail(email);
   }
 
-
   public List<Usuario> findAll() {
     return jpaRepository.findAll().stream()
-            .map(mapper::toDomain).toList();
+        .map(mapper::toDomain).toList();
+  }
+
+  public Optional<Usuario> findById(java.util.UUID id) {
+    return jpaRepository.findById(id).map(mapper::toDomain);
   }
 }
+
