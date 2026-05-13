@@ -47,12 +47,19 @@ public class Venta {
   public void calcularTotal() {
     BigDecimal descuento = this.discount != null
             ? this.discount : BigDecimal.ZERO;
-    BigDecimal impuesto = this.tax != null
-            ? this.tax : BigDecimal.ZERO;
 
-    this.total = this.subtotal
-            .subtract(descuento)
-            .add(impuesto);
+    // Los precios de los items YA incluyen IGV. 
+    // Por lo tanto, el total a pagar es simplemente la suma de los items menos el descuento.
+    this.total = this.subtotal.subtract(descuento);
+
+    // Si queremos ser estrictos con la contabilidad en la BD:
+    // El "subtotal" real (base imponible) debería ser el total / 1.18
+    // Y el "tax" (IGV) sería total - base imponible.
+    // Como el front asume que 'subtotal' es la suma de los items, dejaremos que el front maneje la presentación,
+    // o podemos sobrescribir el tax para asegurar que matemáticamente cuadre.
+    BigDecimal divisorIgv = new BigDecimal("1.18");
+    BigDecimal baseImponible = this.total.divide(divisorIgv, 2, java.math.RoundingMode.HALF_UP);
+    this.tax = this.total.subtract(baseImponible);
   }
 
   // Regla de negocio 3 — verificar si está completada

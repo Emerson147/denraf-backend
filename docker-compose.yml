@@ -1,19 +1,17 @@
-#version: '3.8'
-
+version: '3.8'
 services:
-
-  # Base de datos PostgreSQL
+  # Base de datos PostgreSQL (Para Producción en DigitalOcean o Entornos aislados)
   postgres:
     image: postgres:16-alpine
-    container_name: denraf-postgres
+    container_name: denraf-postgres-prod
     environment:
       POSTGRES_DB: denraf_db
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: denraf2024
+      POSTGRES_PASSWORD: denraf2024_seguro
     ports:
-      - "5433:5432"
+      - "5433:5432" # Expuesto externamente en 5433 para NO chocar con tu BD local en 5432
     volumes:
-      - denraf-data:/var/lib/postgresql/data
+      - denraf-prod-data:/var/lib/postgresql/data
     networks:
       - denraf-network
     healthcheck:
@@ -21,17 +19,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
   # Backend Spring Boot
   app:
     build: .
-    container_name: denraf-app
+    container_name: denraf-app-prod
     ports:
       - "8080:8080"
     environment:
+      # Conexión interna de Docker: se conecta al servicio "postgres" de arriba
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/denraf_db
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: denraf2024
+      SPRING_DATASOURCE_PASSWORD: denraf2024_seguro
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       JWT_SECRET: denraf-secret-key-muy-larga-para-que-sea-segura-2024-emersondev
       JWT_EXPIRATION: 86400000
@@ -41,11 +39,8 @@ services:
     networks:
       - denraf-network
     restart: on-failure
-
 volumes:
-  denraf-data:
-
+  denraf-prod-data:
 networks:
   denraf-network:
     driver: bridge
-
