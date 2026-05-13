@@ -29,7 +29,7 @@ services:
       # Conexión interna de Docker: se conecta al servicio "postgres" de arriba
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/denraf_db
       SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: denraf2024_seguro
+      SPRING_DATASOURCE_PASSWORD: denraf2024
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       JWT_SECRET: denraf-secret-key-muy-larga-para-que-sea-segura-2024-emersondev
       JWT_EXPIRATION: 86400000
