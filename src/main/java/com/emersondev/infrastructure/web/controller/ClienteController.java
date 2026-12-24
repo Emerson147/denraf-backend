@@ -8,25 +8,32 @@ import com.emersondev.domain.model.Cliente;
 import com.emersondev.infrastructure.web.dto.request.ClienteRequest;
 import com.emersondev.infrastructure.web.dto.response.ClienteResponse;
 import com.emersondev.infrastructure.web.mapper.ClienteDtoMapper;
+import com.emersondev.infrastructure.web.util.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/clientes")
 @RequiredArgsConstructor
 public class ClienteController {
+
+  private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+          "createdAt", "name", "totalPurchases", "lastPurchaseDate", "tier");
 
   private final CrearClienteUseCase crearClienteUseCase;
   private final ObtenerClientesUseCase obtenerClientesUseCase;
@@ -37,8 +44,7 @@ public class ClienteController {
   @PostMapping
   public ResponseEntity<ClienteResponse> crear(
           @Valid @RequestBody ClienteRequest request) {
-    Cliente cliente = crearClienteUseCase
-            .ejecutar(mapper.toDomain(request));
+    Cliente cliente = crearClienteUseCase.ejecutar(mapper.toDomain(request));
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(mapper.toResponse(cliente));
   }
@@ -52,10 +58,8 @@ public class ClienteController {
           @RequestParam(defaultValue = "createdAt") String sortBy,
           @RequestParam(defaultValue = "desc") String sortDir) {
 
-    Pageable pageable = PageRequest.of(page, size,
-            sortDir.equalsIgnoreCase("asc")
-            ? Sort.by(sortBy).ascending()
-            : Sort.by(sortBy).descending());
+    Pageable pageable = PaginationUtils.buildPageable(
+            page, size, sortBy, sortDir, ALLOWED_SORT_FIELDS, "createdAt");
 
     return ResponseEntity.ok(obtenerClientesUseCase
             .obtenerTodos(tier, pageable)
@@ -64,23 +68,17 @@ public class ClienteController {
 
   // GET /api/clientes/{id}
   @GetMapping("/{id}")
-  public ResponseEntity<ClienteResponse> obtenerPorId(
-          @PathVariable UUID id) {
-    Cliente cliente = obtenerClientesUseCase
-            .obtenerPorId(id)
-            .orElseThrow(() ->
-                    new ClienteNotFoundException(id.toString()));
+  public ResponseEntity<ClienteResponse> obtenerPorId(@PathVariable UUID id) {
+    Cliente cliente = obtenerClientesUseCase.obtenerPorId(id)
+            .orElseThrow(() -> new ClienteNotFoundException(id.toString()));
     return ResponseEntity.ok(mapper.toResponse(cliente));
   }
 
   // GET /api/clientes/telefono/{phone}
   @GetMapping("/telefono/{phone}")
-  public ResponseEntity<ClienteResponse> obtenerPorTelefono(
-          @PathVariable String phone) {
-    Cliente cliente = obtenerClientesUseCase
-            .obtenerPorTelefono(phone)
-            .orElseThrow(() ->
-                    new ClienteNotFoundException(phone));
+  public ResponseEntity<ClienteResponse> obtenerPorTelefono(@PathVariable String phone) {
+    Cliente cliente = obtenerClientesUseCase.obtenerPorTelefono(phone)
+            .orElseThrow(() -> new ClienteNotFoundException(phone));
     return ResponseEntity.ok(mapper.toResponse(cliente));
   }
 
@@ -89,8 +87,7 @@ public class ClienteController {
   public ResponseEntity<ClienteResponse> actualizar(
           @PathVariable UUID id,
           @Valid @RequestBody ClienteRequest request) {
-    Cliente actualizado = actualizarClienteUseCase
-            .ejecutar(id, mapper.toDomain(request));
+    Cliente actualizado = actualizarClienteUseCase.ejecutar(id, mapper.toDomain(request));
     return ResponseEntity.ok(mapper.toResponse(actualizado));
   }
 }

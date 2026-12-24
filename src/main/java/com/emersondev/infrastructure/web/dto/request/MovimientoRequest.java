@@ -5,38 +5,39 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
-import lombok.Getter;
-import lombok.Setter;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.UUID;
 
-@Getter
-@Setter
-public class MovimientoRequest {
+public record MovimientoRequest(
+        @NotBlank(message = "El tipo es obligatorio")
+        @Pattern(regexp = "entrada|ajuste", message = "El tipo debe ser 'entrada' o 'ajuste'")
+        String type,
 
-  @NotBlank(message = "El tipo es obligatorio")
-  @Pattern(regexp = "entrada|ajuste", message = "El tipo debe ser 'entrada' o 'ajuste'")
-  private String type;
+        @NotNull(message = "El producto es obligatorio")
+        UUID productId,
 
-  @NotNull(message = "El producto es obligatorio")
-  private UUID productId;
+        UUID varianteId,
 
-  private UUID varianteId;
+        @NotNull(message = "La cantidad es obligatoria")
+        @Min(value = 0, message = "La cantidad no puede ser negativa")
+        Integer quantity,
 
-  @NotNull(message = "La cantidad es obligatoria")
-  @Min(value = 0, message = "La cantidad no puede ser negativa")
-  private Integer quantity;
+        @NotBlank(message = "El motivo es obligatorio")
+        @Size(max = 255, message = "El motivo no puede exceder 255 caracteres")
+        String reason,
 
-  @NotBlank(message = "El motivo es obligatorio")
-  private String reason;
+        @Size(max = 150, message = "El proveedor no puede exceder 150 caracteres")
+        String supplier,
 
-  private String supplier;
-  private String invoice;
+        @Size(max = 100, message = "La factura no puede exceder 100 caracteres")
+        String invoice,
 
-  @PositiveOrZero(message = "El costo unitario no puede ser negativo")
-  private BigDecimal unitCost;
+        @PositiveOrZero(message = "El costo unitario no puede ser negativo")
+        BigDecimal unitCost,
 
-  private String createdBy;
-  private String notes;
+        @Size(max = 500, message = "Las notas no pueden exceder 500 caracteres")
+        String notes
+) {
 }

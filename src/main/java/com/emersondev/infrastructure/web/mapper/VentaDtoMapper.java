@@ -13,91 +13,83 @@ import java.util.List;
 @Component
 public class VentaDtoMapper {
 
-  // Request → Dominio
   public Venta toDomain(VentaRequest request) {
-    if (request == null) return null;
+    if (request == null) {
+      return null;
+    }
 
     Venta venta = new Venta();
-    venta.setUserId(request.getUserId());
-    venta.setVendedorId(request.getVendedorId());
-    venta.setCustomerId(request.getCustomerId());
-    venta.setDiscount(request.getDiscount());
-    venta.setTax(request.getTax());
-    venta.setPaymentMethod(request.getPaymentMethod());
-    venta.setNotes(request.getNotes());
-    venta.setCreatedBy(request.getCreatedBy());
+    venta.setCustomerId(request.customerId());
+    venta.setDiscount(request.discount());
+    venta.setTax(request.tax());
+    venta.setPaymentMethod(request.paymentMethod());
+    venta.setNotes(request.notes());
 
-    // Convertir items
-    if (request.getItems() != null) {
-      List<VentaItem> items = request.getItems()
-              .stream()
+    if (request.items() != null) {
+      venta.setItems(request.items().stream()
               .map(this::toItemDomain)
-              .toList();
-      venta.setItems(items);
+              .toList());
     }
 
     return venta;
   }
 
-  // Dominio → Response
   public VentaResponse toResponse(Venta venta) {
-    if (venta == null) return null;
-
-    VentaResponse response = new VentaResponse();
-    response.setId(venta.getId());
-    response.setSaleNumber(venta.getSaleNumber());
-    response.setUserId(venta.getUserId());
-    response.setVendedorId(venta.getVendedorId());
-    response.setCustomerId(venta.getCustomerId());
-    response.setSubtotal(venta.getSubtotal());
-    response.setDiscount(venta.getDiscount());
-    response.setTax(venta.getTax());
-    response.setTotal(venta.getTotal());
-    response.setPaymentMethod(venta.getPaymentMethod());
-    response.setStatus(venta.getStatus());
-    response.setNotes(venta.getNotes());
-    response.setCreatedBy(venta.getCreatedBy());
-    response.setCreatedAt(venta.getCreatedAt());
-
-    // Convertir items
-    if (venta.getItems() != null) {
-      List<VentaItemResponse> items = venta.getItems()
-              .stream()
-              .map(this::toItemResponse)
-              .toList();
-      response.setItems(items);
-      // Campo calculado — total de items
-      response.setTotalItems(venta.getItems().stream()
-              .mapToInt(item -> item.getQuantity() != null ? item.getQuantity() : 0)
-              .sum());
-    } else {
-      response.setTotalItems(0);
+    if (venta == null) {
+      return null;
     }
 
-    return response;
+    List<VentaItemResponse> items = venta.getItems() != null
+            ? venta.getItems().stream().map(this::toItemResponse).toList()
+            : null;
+
+    int totalItems = venta.getItems() != null
+            ? venta.getItems().stream()
+            .mapToInt(item -> item.getQuantity() != null ? item.getQuantity() : 0)
+            .sum()
+            : 0;
+
+    return new VentaResponse(
+            venta.getId(),
+            venta.getSaleNumber(),
+            venta.getUserId(),
+            venta.getVendedorId(),
+            venta.getCustomerId(),
+            items,
+            venta.getSubtotal(),
+            venta.getDiscount(),
+            venta.getTax(),
+            venta.getTotal(),
+            venta.getPaymentMethod(),
+            venta.getStatus(),
+            venta.getNotes(),
+            venta.getCreatedBy(),
+            venta.getCreatedAt(),
+            totalItems
+    );
   }
 
   private VentaItem toItemDomain(VentaItemRequest request) {
     VentaItem item = new VentaItem();
-    item.setProductId(request.getProductId());
-    item.setVarianteId(request.getVarianteId());
-    item.setQuantity(request.getQuantity());
-    item.setSize(request.getSize());
-    item.setColor(request.getColor());
+    item.setProductId(request.productId());
+    item.setVarianteId(request.varianteId());
+    item.setQuantity(request.quantity());
+    item.setSize(request.size());
+    item.setColor(request.color());
     return item;
   }
 
   private VentaItemResponse toItemResponse(VentaItem item) {
-    VentaItemResponse response = new VentaItemResponse();
-    response.setId(item.getId());
-    response.setProductId(item.getProductId());
-    response.setVarianteId(item.getVarianteId());
-    response.setProductName(item.getProductName());
-    response.setQuantity(item.getQuantity());
-    response.setSize(item.getSize());
-    response.setColor(item.getColor());
-    response.setUnitPrice(item.getUnitPrice());
-    response.setSubtotal(item.getSubtotal());
-    return response;
+    return new VentaItemResponse(
+            item.getId(),
+            item.getProductId(),
+            item.getVarianteId(),
+            item.getProductName(),
+            item.getQuantity(),
+            item.getSize(),
+            item.getColor(),
+            item.getUnitPrice(),
+            item.getSubtotal()
+    );
   }
 }

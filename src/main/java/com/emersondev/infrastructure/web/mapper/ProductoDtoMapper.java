@@ -15,78 +15,76 @@ public class ProductoDtoMapper {
 
   public Producto toDomain(ProductoRequest request) {
     Producto producto = new Producto();
-    producto.setName(request.getName());
-    producto.setCategoria(request.getCategory());
-    producto.setBrand(request.getBrand());
-    producto.setPrice(request.getPrice());
-    producto.setCost(request.getCost());
-    producto.setStock(request.getStock());
-    producto.setMinStock(request.getMinStock());
-    producto.setSizes(request.getSizes());
-    producto.setColors(request.getColors());
-    producto.setImage(request.getImage());
-    producto.setBarcode(request.getBarcode());
-    producto.setStatus(request.getStatus());
+    producto.setName(request.name());
+    producto.setCategoria(request.category());
+    producto.setBrand(request.brand());
+    producto.setPrice(request.price());
+    producto.setCost(request.cost());
+    producto.setStock(request.stock());
+    producto.setMinStock(request.minStock());
+    producto.setSizes(request.sizes());
+    producto.setColors(request.colors());
+    producto.setImage(request.image());
+    producto.setBarcode(request.barcode());
+    producto.setStatus(request.status());
     return producto;
   }
 
-  public List<Variante> toVariantesDomain(
-          List<VarianteRequest> requests) {
-    if (requests == null) return null;
+  public List<Variante> toVariantesDomain(List<VarianteRequest> requests) {
+    if (requests == null) {
+      return null;
+    }
     return requests.stream()
             .map(this::toVarianteDomain)
             .toList();
   }
 
   public ProductoResponse toResponse(Producto producto) {
-    ProductoResponse response = new ProductoResponse();
-    response.setId(producto.getId());
-    response.setName(producto.getName());
-    response.setCategory(producto.getCategoria());
-    response.setBrand(producto.getBrand());
-    response.setPrice(producto.getPrice());
-    response.setCost(producto.getCost());
-    response.setStock(producto.getStock());
-    response.setMinStock(producto.getMinStock());
-    response.setSizes(producto.getSizes());
-    response.setColors(producto.getColors());
-    response.setImage(producto.getImage());
-    response.setBarcode(producto.getBarcode());
-    response.setStatus(producto.getStatus());
-    response.setCreatedAt(producto.getCreatedAt());
-    response.setUpdatedAt(producto.getUpdatedAt());
-    response.setStockBajo(producto.tieneStockBajo());
-    response.setGanancia(producto.calcularGanancia());
+    List<VarianteResponse> variants = producto.getVariantes() != null
+            ? producto.getVariantes().stream().map(this::toVarianteResponse).toList()
+            : null;
 
-    if (producto.getVariantes() != null) {
-      response.setVariants(producto.getVariantes().stream()
-              .map(this::toVarianteResponse)
-              .toList());
-    }
-
-    return response;
+    return new ProductoResponse(
+            producto.getId(),
+            producto.getName(),
+            producto.getCategoria(),
+            producto.getBrand(),
+            producto.getPrice(),
+            producto.getCost(),
+            producto.getStock(),
+            producto.getMinStock(),
+            producto.getSizes(),
+            producto.getColors(),
+            producto.getImage(),
+            producto.getBarcode(),
+            producto.getStatus(),
+            producto.getCreatedAt(),
+            producto.getUpdatedAt(),
+            producto.tieneStockBajo(),
+            producto.calcularGanancia(),
+            variants
+    );
   }
 
   public VarianteResponse toVarianteResponse(Variante variante) {
-    VarianteResponse response = new VarianteResponse();
-    response.setId(variante.getId());
-    response.setProductId(variante.getProductId());
-    response.setSize(variante.getSize());
-    response.setColor(variante.getColor());
-    response.setStock(variante.getStock());
-    response.setBarcode(variante.getBarcode());
-    response.setTieneStock(variante.tieneStock());
-    return response;
+    return new VarianteResponse(
+            variante.getId(),
+            variante.getProductId(),
+            variante.getSize(),
+            variante.getColor(),
+            variante.getStock(),
+            variante.getBarcode(),
+            variante.tieneStock()
+    );
   }
 
   private Variante toVarianteDomain(VarianteRequest request) {
     Variante variante = new Variante();
-    variante.setId(request.getId());
-    variante.setSize(request.getSize());
-    variante.setColor(request.getColor());
-    variante.setStock(request.getStock() != null
-            ? request.getStock() : 0);
-    variante.setBarcode(request.getBarcode());
+    variante.setId(request.id());
+    variante.setSize(request.size());
+    variante.setColor(request.color());
+    variante.setStock(request.stock() != null ? request.stock() : 0);
+    variante.setBarcode(request.barcode());
     return variante;
   }
 }

@@ -1,20 +1,26 @@
 package com.emersondev.infrastructure.web.dto.request;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import lombok.Getter;
-import lombok.Setter;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-@Getter
-@Setter
-public class ClienteRequest {
+public record ClienteRequest(
+        @NotBlank(message = "El nombre es obligatorio")
+        @Size(max = 150, message = "El nombre no puede exceder 150 caracteres")
+        String name,
 
-  @NotBlank(message = "El nombre es obligatorio")
-  private String name;
+        @Size(max = 30, message = "El telefono no puede exceder 30 caracteres")
+        String phone,
 
-  private String phone;
-  private String email;
-  private String address;
-  private List<String> preferences;
+        @Email(message = "El formato del email no es valido")
+        @Size(max = 150, message = "El email no puede exceder 150 caracteres")
+        String email,
+
+        @Size(max = 255, message = "La direccion no puede exceder 255 caracteres")
+        String address,
+
+        List<String> preferences
+) {
 }

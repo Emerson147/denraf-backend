@@ -8,26 +8,34 @@ import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.repository.UsuarioRepository;
 import com.emersondev.infrastructure.web.dto.request.MovimientoRequest;
 import com.emersondev.infrastructure.web.dto.response.MovimientoResponse;
+import com.emersondev.infrastructure.web.util.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/movimientos")
 @RequiredArgsConstructor
 public class MovimientoController {
+
+  private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+          "createdAt", "movementNumber", "type", "quantity", "totalCost", "productName");
 
   private final RegistrarMovimientoUseCase registrarUseCase;
   private final ObtenerMovimientosUseCase obtenerUseCase;
@@ -70,10 +78,8 @@ public class MovimientoController {
           @RequestParam(defaultValue = "createdAt") String sortBy,
           @RequestParam(defaultValue = "desc") String sortDir) {
 
-    Pageable pageable = PageRequest.of(page, size,
-            sortDir.equalsIgnoreCase("asc")
-                    ? Sort.by(sortBy).ascending()
-                    : Sort.by(sortBy).descending());
+    Pageable pageable = PaginationUtils.buildPageable(
+            page, size, sortBy, sortDir, ALLOWED_SORT_FIELDS, "createdAt");
 
     Page<MovimientoInventario> movimientos = obtenerUseCase.obtenerPorFiltros(
             type, productId, desde, hasta, pageable);
@@ -83,37 +89,37 @@ public class MovimientoController {
 
   private MovimientoInventario toDomain(MovimientoRequest request) {
     MovimientoInventario m = new MovimientoInventario();
-    m.setType(request.getType());
-    m.setProductId(request.getProductId());
-    m.setVarianteId(request.getVarianteId());
-    m.setQuantity(request.getQuantity());
-    m.setReason(request.getReason());
-    m.setSupplier(request.getSupplier());
-    m.setInvoice(request.getInvoice());
-    m.setUnitCost(request.getUnitCost());
-    m.setNotes(request.getNotes());
+    m.setType(request.type());
+    m.setProductId(request.productId());
+    m.setVarianteId(request.varianteId());
+    m.setQuantity(request.quantity());
+    m.setReason(request.reason());
+    m.setSupplier(request.supplier());
+    m.setInvoice(request.invoice());
+    m.setUnitCost(request.unitCost());
+    m.setNotes(request.notes());
     return m;
   }
 
   private MovimientoResponse toResponse(MovimientoInventario m) {
-    MovimientoResponse r = new MovimientoResponse();
-    r.setId(m.getId());
-    r.setMovementNumber(m.getMovementNumber());
-    r.setType(m.getType());
-    r.setProductId(m.getProductId());
-    r.setVarianteId(m.getVarianteId());
-    r.setProductName(m.getProductName());
-    r.setQuantity(m.getQuantity());
-    r.setQuantityBefore(m.getQuantityBefore());
-    r.setQuantityAfter(m.getQuantityAfter());
-    r.setReason(m.getReason());
-    r.setSupplier(m.getSupplier());
-    r.setInvoice(m.getInvoice());
-    r.setUnitCost(m.getUnitCost());
-    r.setTotalCost(m.getTotalCost());
-    r.setCreatedBy(m.getCreatedBy());
-    r.setNotes(m.getNotes());
-    r.setCreatedAt(m.getCreatedAt());
-    return r;
+    return new MovimientoResponse(
+            m.getId(),
+            m.getMovementNumber(),
+            m.getType(),
+            m.getProductId(),
+            m.getVarianteId(),
+            m.getProductName(),
+            m.getQuantity(),
+            m.getQuantityBefore(),
+            m.getQuantityAfter(),
+            m.getReason(),
+            m.getSupplier(),
+            m.getInvoice(),
+            m.getUnitCost(),
+            m.getTotalCost(),
+            m.getCreatedBy(),
+            m.getNotes(),
+            m.getCreatedAt()
+    );
   }
 }

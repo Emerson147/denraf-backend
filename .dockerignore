@@ -1,6 +1,11 @@
 target/
-*.iml
-
-.idea/
 .git/
+.idea/
+.vscode/
+docs/
+.env
+.env.*
+docker-compose*.yml
+*.iml
 *.log
+*.md

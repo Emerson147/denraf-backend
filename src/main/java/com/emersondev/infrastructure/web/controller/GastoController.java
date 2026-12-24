@@ -17,7 +17,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -67,8 +74,8 @@ public class GastoController {
 
     List<Gasto> gastos;
 
-    if (category != null) {
-      gastos = obtenerGastosUseCase.obtenerPorCategoria(category);
+    if (category != null && !category.isBlank()) {
+      gastos = obtenerGastosUseCase.obtenerPorCategoria(category.trim());
     } else if (desde != null && hasta != null) {
       gastos = obtenerGastosUseCase.obtenerPorFecha(desde, hasta);
     } else {
@@ -95,23 +102,23 @@ public class GastoController {
 
   private Gasto toDomain(GastoRequest request) {
     Gasto gasto = new Gasto();
-    gasto.setDescription(request.getDescription());
-    gasto.setAmount(request.getAmount());
-    gasto.setCategory(request.getCategory());
-    gasto.setReceipt(request.getReceipt());
+    gasto.setDescription(request.description());
+    gasto.setAmount(request.amount());
+    gasto.setCategory(request.category());
+    gasto.setReceipt(request.receipt());
     return gasto;
   }
 
   private GastoResponse toResponse(Gasto gasto) {
-    GastoResponse response = new GastoResponse();
-    response.setId(gasto.getId());
-    response.setDescription(gasto.getDescription());
-    response.setAmount(gasto.getAmount());
-    response.setCategory(gasto.getCategory());
-    response.setCategoryLabel(gasto.getCategoryLabel());
-    response.setReceipt(gasto.getReceipt());
-    response.setUserId(gasto.getUserId());
-    response.setCreatedAt(gasto.getCreatedAt());
-    return response;
+    return new GastoResponse(
+            gasto.getId(),
+            gasto.getDescription(),
+            gasto.getAmount(),
+            gasto.getCategory(),
+            gasto.getCategoryLabel(),
+            gasto.getReceipt(),
+            gasto.getUserId(),
+            gasto.getCreatedAt()
+    );
   }
 }

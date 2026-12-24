@@ -4,38 +4,30 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.PositiveOrZero;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-public class VentaRequest {
+public record VentaRequest(
+        UUID customerId,
 
-  private UUID userId;
-  private UUID vendedorId;
-  private UUID customerId;
+        @NotEmpty(message = "La venta debe tener al menos un item")
+        @Valid
+        List<VentaItemRequest> items,
 
-  @NotEmpty(message = "La venta debe tener al menos un item")
-  @Valid
-  private List<VentaItemRequest> items;
+        @PositiveOrZero(message = "El descuento no puede ser negativo")
+        BigDecimal discount,
 
-  @PositiveOrZero(message = "El descuento no puede ser negativo")
-  private BigDecimal discount;
+        @PositiveOrZero(message = "El impuesto no puede ser negativo")
+        BigDecimal tax,
 
-  @PositiveOrZero(message = "El impuesto no puede ser negativo")
-  private BigDecimal tax;
+        @NotBlank(message = "El metodo de pago es obligatorio")
+        @Size(max = 50, message = "El metodo de pago no puede exceder 50 caracteres")
+        String paymentMethod,
 
-  @NotBlank(message = "El metodo de pago es obligatorio")
-  private String paymentMethod;
-
-  private String notes;
-  private String createdBy;
+        @Size(max = 500, message = "Las notas no pueden exceder 500 caracteres")
+        String notes
+) {
 }

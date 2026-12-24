@@ -2,28 +2,24 @@ package com.emersondev.infrastructure.web.dto.request;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-public class VentaItemRequest {
+public record VentaItemRequest(
+        @NotNull(message = "El producto es obligatorio")
+        UUID productId,
 
-  @NotNull(message = "El producto es obligatorio")
-  private UUID productId;
+        UUID varianteId,
 
-  private UUID varianteId;
+        @NotNull(message = "La cantidad es obligatoria")
+        @Min(value = 1, message = "La cantidad mínima es 1")
+        Integer quantity,
 
-  @NotNull(message = "La cantidad es obligatoria")
-  @Min(value = 1, message = "La cantidad mínima es 1")
-  private Integer quantity;
+        @Size(max = 30, message = "La talla no puede exceder 30 caracteres")
+        String size,
 
-  private String size;
-  private String color;
+        @Size(max = 50, message = "El color no puede exceder 50 caracteres")
+        String color
+) {
 }

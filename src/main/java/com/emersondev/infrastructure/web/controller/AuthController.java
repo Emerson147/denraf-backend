@@ -2,12 +2,14 @@ package com.emersondev.infrastructure.web.controller;
 
 import com.emersondev.domain.exception.EmailYaRegistradoException;
 import com.emersondev.domain.exception.UsuarioNotFoundException;
+import com.emersondev.domain.model.RolUsuario;
 import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.repository.UsuarioRepository;
 import com.emersondev.infrastructure.web.dto.request.LoginRequest;
 import com.emersondev.infrastructure.web.dto.request.RegisterRequest;
 import com.emersondev.infrastructure.web.dto.request.UpdateUserRequest;
 import com.emersondev.infrastructure.web.dto.response.AuthResponse;
+import com.emersondev.infrastructure.web.dto.response.UserSummaryResponse;
 import com.emersondev.security.JwtService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,10 +24,17 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +46,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuthController {
 
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+
   private final AuthenticationManager authenticationManager;
   private final UsuarioRepository usuarioRepository;
   private final JwtService jwtService;
@@ -47,11 +58,11 @@ public class AuthController {
   public ResponseEntity<AuthResponse> login(
           @Valid @RequestBody LoginRequest request) {
 
-    String email = normalizeEmail(request.getEmail());
+    String email = normalizeEmail(request.email());
     log.info("Intento de login: {}", email);
 
     Authentication authentication = authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(email, request.getPassword()));
+            new UsernamePasswordAuthenticationToken(email, request.password()));
 
     UserDetails userDetails = (UserDetails) authentication.getPrincipal();
 
@@ -78,7 +89,7 @@ public class AuthController {
           @Valid @RequestBody RegisterRequest request,
           Authentication authentication) {
 
-    String email = normalizeEmail(request.getEmail());
+    String email = normalizeEmail(request.email());
     log.info("Registrando usuario: {}", email);
 
     if (usuarioRepository.existsByEmail(email)) {
@@ -88,25 +99,25 @@ public class AuthController {
     boolean isAdminCaller = authentication != null
             && authentication.isAuthenticated()
             && authentication.getAuthorities().stream()
-            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+            .anyMatch(a -> RolUsuario.ADMIN.authority().equals(a.getAuthority()));
 
-    String rolAsignado = (isAdminCaller && request.getRol() != null && !request.getRol().isBlank())
-            ? request.getRol()
-            : "VENDOR";
+    RolUsuario rolAsignado = isAdminCaller
+            ? RolUsuario.fromString(request.rol()).orElse(RolUsuario.VENDOR)
+            : RolUsuario.VENDOR;
 
     Usuario usuario = new Usuario();
-    usuario.setNombre(request.getNombre().trim());
+    usuario.setNombre(request.nombre().trim());
     usuario.setEmail(email);
-    usuario.setPassword(passwordEncoder.encode(request.getPassword()));
-    usuario.setRol(rolAsignado);
+    usuario.setPassword(passwordEncoder.encode(request.password()));
+    usuario.setRol(rolAsignado.name());
     usuario.setActivo(true);
-    usuario.setCreatedAt(LocalDateTime.now());
+    usuario.setCreatedAt(LocalDateTime.now(ZONA_PERU));
 
     Usuario creado = usuarioRepository.save(usuario);
 
     UserDetails userDetails = User.withUsername(creado.getEmail())
             .password(creado.getPassword())
-            .authorities("ROLE_" + creado.getRol())
+            .authorities(rolAsignado.authority())
             .build();
 
     String token = jwtService.generateToken(userDetails, creado.getRol());
@@ -124,18 +135,13 @@ public class AuthController {
 
   // GET: /api/auth/users (solo ADMIN)
   @GetMapping("/users")
-  public ResponseEntity<List<Map<String, String>>> getLoginUsers() {
-    List<Usuario> usuarios = usuarioRepository.findAllActivos();
-
-    List<Map<String, String>> response = usuarios.stream()
-            .map(u -> {
-              Map<String, String> item = new LinkedHashMap<>();
-              item.put("id", u.getId() != null ? u.getId().toString() : "");
-              item.put("nombre", u.getNombre() != null ? u.getNombre() : "");
-              item.put("email", u.getEmail() != null ? u.getEmail() : "");
-              item.put("rol", u.getRol() != null ? u.getRol() : "");
-              return item;
-            })
+  public ResponseEntity<List<UserSummaryResponse>> getLoginUsers() {
+    List<UserSummaryResponse> response = usuarioRepository.findAllActivos().stream()
+            .map(u -> new UserSummaryResponse(
+                    u.getId() != null ? u.getId().toString() : "",
+                    u.getNombre() != null ? u.getNombre() : "",
+                    u.getEmail() != null ? u.getEmail() : "",
+                    u.getRol() != null ? u.getRol() : ""))
             .toList();
 
     return ResponseEntity.ok(response);
@@ -163,7 +169,9 @@ public class AuthController {
       usuario.setEmail(nuevoEmail);
     }
     if (request.rol() != null && !request.rol().isBlank()) {
-      usuario.setRol(request.rol());
+      RolUsuario rol = RolUsuario.fromString(request.rol())
+              .orElseThrow(() -> new IllegalArgumentException("El rol debe ser ADMIN o VENDOR"));
+      usuario.setRol(rol.name());
     }
     if (request.password() != null && !request.password().isBlank()) {
       usuario.setPassword(passwordEncoder.encode(request.password()));

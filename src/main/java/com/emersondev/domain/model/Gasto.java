@@ -23,15 +23,7 @@ public class Gasto {
   private UUID userId;
   private LocalDateTime createdAt;
 
-  // Regla de negocio — nombre legible de categoría
   public String getCategoryLabel() {
-    return switch (this.category) {
-      case "rent"      -> "Alquiler";
-      case "utilities" -> "Servicios";
-      case "supplies"  -> "Insumos";
-      case "salary"    -> "Salario";
-      default          -> "Otros";
-    };
+    return CategoriaGasto.fromCode(this.category).getLabel();
   }
-
 }

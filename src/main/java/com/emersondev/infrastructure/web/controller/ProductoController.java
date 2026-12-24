@@ -9,12 +9,11 @@ import com.emersondev.infrastructure.web.dto.request.ProductoRequest;
 import com.emersondev.infrastructure.web.dto.response.ProductoResponse;
 import com.emersondev.infrastructure.web.dto.response.VarianteResponse;
 import com.emersondev.infrastructure.web.mapper.ProductoDtoMapper;
+import com.emersondev.infrastructure.web.util.PaginationUtils;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,12 +27,18 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/productos")
 @RequiredArgsConstructor
 public class ProductoController {
+
+  private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+          "createdAt", "updatedAt", "name", "categoria", "brand", "price", "cost", "stock", "status");
+  private static final Map<String, String> SORT_ALIASES = Map.of("category", "categoria");
 
   private final CrearProductoUseCase crearProductoUseCase;
   private final ObtenerProductosUseCase obtenerProductosUseCase;
@@ -48,7 +53,7 @@ public class ProductoController {
 
     Producto creado = crearProductoUseCase.ejecutar(
             mapper.toDomain(request),
-            mapper.toVariantesDomain(request.getVariants()));
+            mapper.toVariantesDomain(request.variants()));
 
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(mapper.toResponse(creado));
@@ -63,9 +68,8 @@ public class ProductoController {
           @RequestParam(defaultValue = "createdAt") String sortBy,
           @RequestParam(defaultValue = "desc") String sortDir) {
 
-    Pageable pageable = PageRequest.of(page, size, sortDir.equalsIgnoreCase("asc")
-            ? Sort.by(sortBy).ascending()
-            : Sort.by(sortBy).descending());
+    Pageable pageable = PaginationUtils.buildPageable(
+            page, size, sortBy, sortDir, ALLOWED_SORT_FIELDS, SORT_ALIASES, "createdAt");
 
     return ResponseEntity.ok(
             obtenerProductosUseCase
@@ -108,7 +112,7 @@ public class ProductoController {
     Producto actualizado = actualizarProductoUseCase.ejecutar(
             id,
             mapper.toDomain(request),
-            mapper.toVariantesDomain(request.getVariants()));
+            mapper.toVariantesDomain(request.variants()));
 
     return ResponseEntity.ok(mapper.toResponse(actualizado));
   }

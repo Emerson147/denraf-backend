@@ -31,21 +31,22 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GamificationController {
 
-  public static class GoalRequestDTO {
-    @NotNull(message = "El userId es obligatorio")
-    public UUID userId;
+  public record GoalRequest(
+          @NotNull(message = "El userId es obligatorio")
+          UUID userId,
 
-    @Size(max = 120, message = "El titulo no puede exceder 120 caracteres")
-    public String title;
+          @Size(max = 120, message = "El titulo no puede exceder 120 caracteres")
+          String title,
 
-    @Size(max = 255, message = "La descripcion no puede exceder 255 caracteres")
-    public String description;
+          @Size(max = 255, message = "La descripcion no puede exceder 255 caracteres")
+          String description,
 
-    @Pattern(regexp = "sales_count|revenue", message = "La metrica debe ser sales_count o revenue")
-    public String metric;
+          @Pattern(regexp = "sales_count|revenue", message = "La metrica debe ser sales_count o revenue")
+          String metric,
 
-    @Positive(message = "El objetivo debe ser mayor a 0")
-    public Integer target;
+          @Positive(message = "El objetivo debe ser mayor a 0")
+          Integer target
+  ) {
   }
 
   private final GestionarGamificacionUseCase gamificacionUseCase;
@@ -98,14 +99,14 @@ public class GamificationController {
   @PostMapping("/admin/goals")
   @PreAuthorize("hasRole('ADMIN')")
   public ResponseEntity<Goal> asignarMetaComoAdmin(
-          @Valid @RequestBody GoalRequestDTO request) {
+          @Valid @RequestBody GoalRequest request) {
 
     Goal saved = gamificacionUseCase.asignarMetaComoAdmin(
-            request.userId,
-            request.title,
-            request.description,
-            request.metric,
-            request.target);
+            request.userId(),
+            request.title(),
+            request.description(),
+            request.metric(),
+            request.target());
 
     return ResponseEntity.status(HttpStatus.CREATED).body(saved);
   }
