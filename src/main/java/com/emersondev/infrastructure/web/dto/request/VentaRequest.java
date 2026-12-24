@@ -1,8 +1,9 @@
 package com.emersondev.infrastructure.web.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -26,10 +27,13 @@ public class VentaRequest {
   @Valid
   private List<VentaItemRequest> items;
 
+  @PositiveOrZero(message = "El descuento no puede ser negativo")
   private BigDecimal discount;
+
+  @PositiveOrZero(message = "El impuesto no puede ser negativo")
   private BigDecimal tax;
 
-  @NotNull(message = "El método de pago es obligatorio")
+  @NotBlank(message = "El metodo de pago es obligatorio")
   private String paymentMethod;
 
   private String notes;

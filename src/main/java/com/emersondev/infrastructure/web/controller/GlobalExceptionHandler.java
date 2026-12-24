@@ -6,6 +6,7 @@ import com.emersondev.domain.exception.GastoNotFoundException;
 import com.emersondev.domain.exception.ProductoNotFoundException;
 import com.emersondev.domain.exception.StockInsuficienteException;
 import com.emersondev.domain.exception.UsuarioNotFoundException;
+import com.emersondev.domain.exception.VarianteNotFoundException;
 import com.emersondev.domain.exception.VentaNotFoundException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
@@ -38,6 +39,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler({
           ProductoNotFoundException.class,
+          VarianteNotFoundException.class,
           VentaNotFoundException.class,
           ClienteNotFoundException.class,
           GastoNotFoundException.class,

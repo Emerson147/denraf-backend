@@ -1,9 +1,15 @@
 package com.emersondev.application.usecase.venta;
 
+import com.emersondev.domain.exception.ProductoNotFoundException;
+import com.emersondev.domain.exception.VarianteNotFoundException;
 import com.emersondev.domain.exception.VentaNotFoundException;
 import com.emersondev.domain.model.Producto;
+import com.emersondev.domain.model.Variante;
 import com.emersondev.domain.model.Venta;
+import com.emersondev.domain.model.VentaItem;
+import com.emersondev.domain.repository.ClienteRepository;
 import com.emersondev.domain.repository.ProductoRepository;
+import com.emersondev.domain.repository.VarianteRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,36 +25,50 @@ public class CancelarVentaUseCase {
 
   private final VentaRepository ventaRepository;
   private final ProductoRepository productoRepository;
+  private final VarianteRepository varianteRepository;
+  private final ClienteRepository clienteRepository;
 
   @Transactional
   public Venta ejecutar(UUID id) {
     log.info("Cancelando venta con id: {}", id);
 
-    // Verificar que existe
     Venta venta = ventaRepository.findById(id)
             .orElseThrow(() -> new VentaNotFoundException(id.toString()));
 
-    // Verificar que se puede cancelar
     if (!venta.sePuedeCancelar()) {
-      throw new RuntimeException(
-              "La venta " + venta.getSaleNumber() + " no se puede cancelar");
+      throw new IllegalStateException(
+              "La venta " + venta.getSaleNumber() + " no se puede cancelar en estado: " + venta.getStatus());
     }
 
-    // Devolver stock a cada producto
-    venta.getItems().forEach(item -> {
-      Producto producto = productoRepository
-              .findById(item.getProductId())
-              .orElseThrow(() -> new RuntimeException(
-                      "Producto no encontrado al cancelar venta"));
+    if (venta.getItems() != null) {
+      for (VentaItem item : venta.getItems()) {
+        Producto producto = productoRepository.findById(item.getProductId())
+                .orElseThrow(() -> new ProductoNotFoundException(item.getProductId().toString()));
 
-      producto.setStock(producto.getStock() + item.getQuantity());
-      productoRepository.save(producto);
+        producto.restaurarStock(item.getQuantity());
+        productoRepository.save(producto);
 
-      log.info("Stock devuelto - Producto: {} | +{}",
-              producto.getName(), item.getQuantity());
-    });
+        if (item.getVarianteId() != null) {
+          Variante variante = varianteRepository.findById(item.getVarianteId())
+                  .orElseThrow(() -> new VarianteNotFoundException(item.getVarianteId().toString()));
+          variante.restaurarStock(item.getQuantity());
+          varianteRepository.save(variante);
+          log.info("Stock variante devuelto - {}/{} | +{}",
+                  variante.getSize(), variante.getColor(), item.getQuantity());
+        }
 
-    // Cambiar estado
+        log.info("Stock producto devuelto - {} | +{}", producto.getName(), item.getQuantity());
+      }
+    }
+
+    if (venta.getCustomerId() != null) {
+      clienteRepository.findById(venta.getCustomerId()).ifPresent(cliente -> {
+        cliente.revertirCompra(venta.getTotal());
+        clienteRepository.save(cliente);
+        log.info("LTV revertido para cliente {}", cliente.getId());
+      });
+    }
+
     venta.setStatus("cancelled");
     Venta cancelada = ventaRepository.save(venta);
     log.info("Venta {} cancelada exitosamente", venta.getSaleNumber());

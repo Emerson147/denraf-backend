@@ -35,7 +35,7 @@ public class ClienteEntity {
   @Column
   private String address;
 
-  @Column(name = "total_purchases")
+  @Column(name = "total_purchases", precision = 12, scale = 2)
   private BigDecimal totalPurchases;
 
   @Column(name = "last_purchase_date")
@@ -46,6 +46,10 @@ public class ClienteEntity {
 
   @Column(columnDefinition = "TEXT[]")
   private List<String> preferences;
+
+  @Version
+  @Column(name = "version")
+  private Long version;
 
   @Column(name = "created_at")
   private LocalDateTime createdAt;

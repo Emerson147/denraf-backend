@@ -23,23 +23,22 @@ public class UserStats {
   private Integer longestStreak;
   private Integer totalSalesCompleted;
   private BigDecimal totalRevenueGenerated;
+  private Long version;
   private LocalDateTime joinedAt;
 
-  // Regla de negocio — calcular nivel
   public void recalcularNivel() {
-    this.level = (this.totalPoints / 500) + 1;
+    int points = this.totalPoints != null ? this.totalPoints : 0;
+    this.level = (points / 500) + 1;
   }
 
-  // Regla de negocio — agregar puntos
   public void agregarPuntos(int puntos) {
-    this.totalPoints = (this.totalPoints != null
-            ? this.totalPoints : 0) + puntos;
+    this.totalPoints = (this.totalPoints != null ? this.totalPoints : 0) + puntos;
     recalcularNivel();
   }
 
-  // Regla de negocio — puntos para siguiente nivel
   public int puntosParaSiguienteNivel() {
-    return (this.level * 500) - this.totalPoints;
+    int currentLevel = this.level != null ? this.level : 1;
+    int points = this.totalPoints != null ? this.totalPoints : 0;
+    return (currentLevel * 500) - points;
   }
-
 }

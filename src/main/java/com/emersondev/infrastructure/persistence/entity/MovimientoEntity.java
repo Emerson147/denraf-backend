@@ -55,10 +55,10 @@ public class MovimientoEntity {
   @Column
   private String invoice;
 
-  @Column(name = "unit_cost")
+  @Column(name = "unit_cost", precision = 12, scale = 2)
   private BigDecimal unitCost;
 
-  @Column(name = "total_cost")
+  @Column(name = "total_cost", precision = 12, scale = 2)
   private BigDecimal totalCost;
 
   @Column(name = "created_by")

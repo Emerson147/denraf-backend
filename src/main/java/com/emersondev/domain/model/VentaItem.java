@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.UUID;
 
 @Getter
@@ -23,12 +24,16 @@ public class VentaItem {
   private String size;
   private String color;
   private BigDecimal unitPrice;
+  private BigDecimal unitCost;
   private BigDecimal subtotal;
 
-  // Regla de negocio — calcular subtotal
   public void calcularSubtotal() {
+    if (this.unitPrice == null || this.quantity == null) {
+      this.subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+      return;
+    }
     this.subtotal = this.unitPrice
-            .multiply(BigDecimal.valueOf(this.quantity));
+            .multiply(BigDecimal.valueOf(this.quantity))
+            .setScale(2, RoundingMode.HALF_UP);
   }
-
 }

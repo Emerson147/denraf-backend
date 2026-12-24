@@ -28,6 +28,9 @@ public class VentaItemEntity {
   @Column(name = "product_id")
   private UUID productId;
 
+  @Column(name = "variante_id")
+  private UUID varianteId;
+
   @Column(name = "product_name", nullable = false)
   private String productName;
 
@@ -42,6 +45,9 @@ public class VentaItemEntity {
 
   @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
   private BigDecimal unitPrice;
+
+  @Column(name = "unit_cost", precision = 10, scale = 2)
+  private BigDecimal unitCost;
 
   @Column(name = "subtotal", nullable = false, precision = 10, scale = 2)
   private BigDecimal subtotal;

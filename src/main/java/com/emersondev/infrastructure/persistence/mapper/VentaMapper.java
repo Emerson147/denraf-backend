@@ -6,12 +6,13 @@ import com.emersondev.infrastructure.persistence.entity.VentaEntity;
 import com.emersondev.infrastructure.persistence.entity.VentaItemEntity;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 @Component
 public class VentaMapper {
 
-  // Dominio → Entity
   public VentaEntity toEntity(Venta venta) {
     if (venta == null) return null;
 
@@ -29,21 +30,21 @@ public class VentaMapper {
     entity.setStatus(venta.getStatus());
     entity.setNotes(venta.getNotes());
     entity.setCreatedBy(venta.getCreatedBy());
+    entity.setVersion(venta.getVersion());
     entity.setCreatedAt(venta.getCreatedAt());
 
-    // Convertir items
+    List<VentaItemEntity> itemEntities = new ArrayList<>();
     if (venta.getItems() != null) {
-      List<VentaItemEntity> itemEntities = venta.getItems()
-              .stream()
+      venta.getItems().stream()
+              .filter(Objects::nonNull)
               .map(item -> toItemEntity(item, entity))
-              .toList();
-      entity.setItems(itemEntities);
+              .forEach(itemEntities::add);
     }
+    entity.setItems(itemEntities);
 
     return entity;
   }
 
-  // Entity → Dominio
   public Venta toDomain(VentaEntity entity) {
     if (entity == null) return null;
 
@@ -61,46 +62,49 @@ public class VentaMapper {
     venta.setStatus(entity.getStatus());
     venta.setNotes(entity.getNotes());
     venta.setCreatedBy(entity.getCreatedBy());
+    venta.setVersion(entity.getVersion());
     venta.setCreatedAt(entity.getCreatedAt());
 
-    // Convertir items
+    List<VentaItem> items = new ArrayList<>();
     if (entity.getItems() != null) {
-      List<VentaItem> items = entity.getItems()
-              .stream()
+      entity.getItems().stream()
+              .filter(Objects::nonNull)
               .map(this::toItemDomain)
-              .toList();
-      venta.setItems(items);
+              .forEach(items::add);
     }
+    venta.setItems(items);
 
     return venta;
   }
 
-  // VentaItem dominio → VentaItemEntity
   private VentaItemEntity toItemEntity(VentaItem item, VentaEntity ventaEntity) {
     VentaItemEntity entity = new VentaItemEntity();
     entity.setId(item.getId());
     entity.setVenta(ventaEntity);
     entity.setProductId(item.getProductId());
+    entity.setVarianteId(item.getVarianteId());
     entity.setProductName(item.getProductName());
     entity.setQuantity(item.getQuantity());
     entity.setSize(item.getSize());
     entity.setColor(item.getColor());
     entity.setUnitPrice(item.getUnitPrice());
+    entity.setUnitCost(item.getUnitCost());
     entity.setSubtotal(item.getSubtotal());
     return entity;
   }
 
-  // VentaItemEntity → VentaItem dominio
   private VentaItem toItemDomain(VentaItemEntity entity) {
     VentaItem item = new VentaItem();
     item.setId(entity.getId());
-    item.setSaleId(entity.getVenta().getId());
+    item.setSaleId(entity.getVenta() != null ? entity.getVenta().getId() : null);
     item.setProductId(entity.getProductId());
+    item.setVarianteId(entity.getVarianteId());
     item.setProductName(entity.getProductName());
     item.setQuantity(entity.getQuantity());
     item.setSize(entity.getSize());
     item.setColor(entity.getColor());
     item.setUnitPrice(entity.getUnitPrice());
+    item.setUnitCost(entity.getUnitCost());
     item.setSubtotal(entity.getSubtotal());
     return item;
   }

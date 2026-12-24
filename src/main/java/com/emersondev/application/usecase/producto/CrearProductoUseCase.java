@@ -11,12 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class CrearProductoUseCase {
+
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
 
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
@@ -25,8 +29,7 @@ public class CrearProductoUseCase {
   public Producto ejecutar(Producto producto, List<Variante> variantes) {
     log.info("Creando nuevo producto: {}", producto.getName());
 
-    // Reglas de negocio por defecto
-    if (producto.getStatus() == null) {
+    if (producto.getStatus() == null || producto.getStatus().isBlank()) {
       producto.setStatus("active");
     }
     if (producto.getMinStock() == null) {
@@ -36,34 +39,38 @@ public class CrearProductoUseCase {
       producto.setCost(BigDecimal.ZERO);
     }
 
-    // Stock total = suma de stocks de todas las variantes
     if (variantes != null && !variantes.isEmpty()) {
       int stockTotal = variantes.stream()
               .mapToInt(v -> v.getStock() != null ? v.getStock() : 0)
               .sum();
       producto.setStock(stockTotal);
       log.info("Stock total calculado desde variantes: {}", stockTotal);
+    } else if (producto.getStock() == null) {
+      producto.setStock(0);
     }
 
-    producto.setCreatedAt(LocalDateTime.now());
-    producto.setUpdatedAt(LocalDateTime.now());
+    LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
+    producto.setVersion(null);
+    producto.setCreatedAt(ahora);
+    producto.setUpdatedAt(ahora);
 
-    // Guardar producto primero
     Producto creado = productoRepository.save(producto);
     log.info("Producto creado con id: {}", creado.getId());
 
-    // Guardar cada variante asociada al producto
+    List<Variante> guardadas = new ArrayList<>();
     if (variantes != null && !variantes.isEmpty()) {
-      variantes.forEach(variante -> {
+      for (Variante variante : variantes) {
+        variante.setId(null);
+        variante.setVersion(null);
         variante.setProductId(creado.getId());
-        varianteRepository.save(variante);
-        log.info("Variante guardada: {} - {} (stock: {})",
-                variante.getSize(),
-                variante.getColor(),
-                variante.getStock());
-      });
+        if (variante.getStock() == null) {
+          variante.setStock(0);
+        }
+        guardadas.add(varianteRepository.save(variante));
+      }
     }
 
+    creado.setVariantes(guardadas);
     return creado;
   }
 }

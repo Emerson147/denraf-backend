@@ -12,14 +12,29 @@ import java.util.UUID;
 public interface MovimientoRepository {
 
   MovimientoInventario save(MovimientoInventario movimiento);
+
   Optional<MovimientoInventario> findById(UUID id);
+
   List<MovimientoInventario> findAll();
+
   List<MovimientoInventario> findByProductId(UUID productId);
+
   List<MovimientoInventario> findByType(String type);
-  List<MovimientoInventario> findByFecha(
-          LocalDateTime desde, LocalDateTime hasta);
+
+  List<MovimientoInventario> findByFecha(LocalDateTime desde, LocalDateTime hasta);
+
   long countByType(String type);
 
+  Long nextMovementSequence(String type);
+
   Page<MovimientoInventario> findAllPaginado(Pageable pageable);
+
   Page<MovimientoInventario> findByTypePaginado(String type, Pageable pageable);
+
+  Page<MovimientoInventario> findByFiltros(
+          String type,
+          UUID productId,
+          LocalDateTime desde,
+          LocalDateTime hasta,
+          Pageable pageable);
 }

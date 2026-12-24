@@ -4,6 +4,7 @@ import com.emersondev.domain.model.Configuracion;
 import com.emersondev.domain.repository.ConfiguracionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ public class ObtenerConfiguracionUseCase {
 
     private final ConfiguracionRepository configuracionRepository;
 
+    @Transactional
     public Configuracion ejecutar() {
         return configuracionRepository.obtenerConfiguracionGlobal()
                 .orElseGet(() -> {

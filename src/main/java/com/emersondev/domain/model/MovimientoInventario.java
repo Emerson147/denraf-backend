@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -33,22 +34,28 @@ public class MovimientoInventario {
   private String notes;
   private LocalDateTime createdAt;
 
-  // Regla de negocio — calcular total
   public void calcularTotalCost() {
-    if (this.unitCost != null && this.quantity != null) {
-      this.totalCost = this.unitCost.multiply(
-              BigDecimal.valueOf(this.quantity));
+    if (this.unitCost == null) {
+      return;
     }
+    int unidadesCalculo;
+    if (esAjuste() && this.quantityBefore != null && this.quantityAfter != null) {
+      unidadesCalculo = Math.abs(this.quantityAfter - this.quantityBefore);
+    } else if (this.quantity != null) {
+      unidadesCalculo = this.quantity;
+    } else {
+      return;
+    }
+    this.totalCost = this.unitCost
+            .multiply(BigDecimal.valueOf(unidadesCalculo))
+            .setScale(2, RoundingMode.HALF_UP);
   }
 
-  // Regla de negocio — es una entrada de stock
   public boolean esEntrada() {
     return "entrada".equals(this.type);
   }
 
-  // Regla de negocio — es un ajuste manual
   public boolean esAjuste() {
     return "ajuste".equals(this.type);
   }
-
 }

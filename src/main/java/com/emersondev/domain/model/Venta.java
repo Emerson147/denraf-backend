@@ -6,8 +6,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Getter
@@ -15,6 +17,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Venta {
+
+  private static final BigDecimal IGV_DEFECTO = new BigDecimal("18");
 
   private UUID id;
   private String saleNumber;
@@ -30,9 +34,9 @@ public class Venta {
   private String status;
   private String notes;
   private String createdBy;
+  private Long version;
   private LocalDateTime createdAt;
 
-  // Regla de negocio 1 — calcular subtotal desde los items
   public void calcularSubtotal() {
     if (items == null || items.isEmpty()) {
       this.subtotal = BigDecimal.ZERO;
@@ -40,37 +44,50 @@ public class Venta {
     }
     this.subtotal = items.stream()
             .map(VentaItem::getSubtotal)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
   }
 
-  // Regla de negocio 2 — calcular total con IGV y descuento
   public void calcularTotal() {
-    BigDecimal descuento = this.discount != null
-            ? this.discount : BigDecimal.ZERO;
-
-    // Los precios de los items YA incluyen IGV. 
-    // Por lo tanto, el total a pagar es simplemente la suma de los items menos el descuento.
-    this.total = this.subtotal.subtract(descuento);
-
-    // Si queremos ser estrictos con la contabilidad en la BD:
-    // El "subtotal" real (base imponible) debería ser el total / 1.18
-    // Y el "tax" (IGV) sería total - base imponible.
-    // Como el front asume que 'subtotal' es la suma de los items, dejaremos que el front maneje la presentación,
-    // o podemos sobrescribir el tax para asegurar que matemáticamente cuadre.
-    BigDecimal divisorIgv = new BigDecimal("1.18");
-    BigDecimal baseImponible = this.total.divide(divisorIgv, 2, java.math.RoundingMode.HALF_UP);
-    this.tax = this.total.subtract(baseImponible);
+    calcularTotal(IGV_DEFECTO);
   }
 
-  // Regla de negocio 3 — verificar si está completada
+  public void calcularTotal(BigDecimal taxPercent) {
+    BigDecimal baseSubtotal = this.subtotal != null ? this.subtotal : BigDecimal.ZERO;
+    BigDecimal descuento = this.discount != null ? this.discount : BigDecimal.ZERO;
+
+    if (descuento.compareTo(BigDecimal.ZERO) < 0) {
+      throw new IllegalArgumentException("El descuento no puede ser negativo");
+    }
+    if (descuento.compareTo(baseSubtotal) > 0) {
+      throw new IllegalArgumentException("El descuento no puede superar el subtotal de la venta");
+    }
+
+    this.discount = descuento.setScale(2, RoundingMode.HALF_UP);
+    this.total = baseSubtotal.subtract(descuento).setScale(2, RoundingMode.HALF_UP);
+
+    BigDecimal porcentajeIgv = (taxPercent != null && taxPercent.compareTo(BigDecimal.ZERO) >= 0)
+            ? taxPercent
+            : IGV_DEFECTO;
+
+    if (porcentajeIgv.compareTo(BigDecimal.ZERO) == 0) {
+      this.tax = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+      return;
+    }
+
+    // Los precios de catalogo incluyen IGV: baseImponible = total / (1 + igv/100)
+    BigDecimal divisorIgv = BigDecimal.ONE.add(
+            porcentajeIgv.divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
+    BigDecimal baseImponible = this.total.divide(divisorIgv, 2, RoundingMode.HALF_UP);
+    this.tax = this.total.subtract(baseImponible).setScale(2, RoundingMode.HALF_UP);
+  }
+
   public boolean estaCompletada() {
     return "completed".equals(this.status);
   }
 
-  // Regla de negocio 4 — verificar si se puede cancelar
   public boolean sePuedeCancelar() {
-    return "pending".equals(this.status)
-            || "completed".equals(this.status);
+    return "pending".equals(this.status) || "completed".equals(this.status);
   }
-
 }

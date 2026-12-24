@@ -3,18 +3,18 @@ package com.emersondev.application.usecase.movimiento;
 import com.emersondev.domain.model.MovimientoInventario;
 import com.emersondev.domain.repository.MovimientoRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class ObtenerMovimientosUseCase {
 
   private final MovimientoRepository movimientoRepository;
@@ -27,8 +27,21 @@ public class ObtenerMovimientosUseCase {
     return movimientoRepository.findAllPaginado(pageable);
   }
 
-  public List<MovimientoInventario> obtenerPorProducto(
-          UUID productId) {
+  public Page<MovimientoInventario> obtenerPorFiltros(
+          String type,
+          UUID productId,
+          LocalDateTime desde,
+          LocalDateTime hasta,
+          Pageable pageable) {
+
+    String tipoLimpio = (type != null && !type.isBlank()) ? type.trim() : null;
+    if (tipoLimpio == null && productId == null && desde == null && hasta == null) {
+      return movimientoRepository.findAllPaginado(pageable);
+    }
+    return movimientoRepository.findByFiltros(tipoLimpio, productId, desde, hasta, pageable);
+  }
+
+  public List<MovimientoInventario> obtenerPorProducto(UUID productId) {
     return movimientoRepository.findByProductId(productId);
   }
 
@@ -40,8 +53,7 @@ public class ObtenerMovimientosUseCase {
     return movimientoRepository.findByTypePaginado(type, pageable);
   }
 
-  public List<MovimientoInventario> obtenerPorFecha(
-          LocalDateTime desde, LocalDateTime hasta) {
+  public List<MovimientoInventario> obtenerPorFecha(LocalDateTime desde, LocalDateTime hasta) {
     return movimientoRepository.findByFecha(desde, hasta);
   }
 }

@@ -1,6 +1,7 @@
 package com.emersondev.application.usecase.movimiento;
 
 import com.emersondev.domain.exception.ProductoNotFoundException;
+import com.emersondev.domain.exception.VarianteNotFoundException;
 import com.emersondev.domain.model.MovimientoInventario;
 import com.emersondev.domain.model.Producto;
 import com.emersondev.domain.model.Variante;
@@ -13,43 +14,55 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Locale;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class RegistrarMovimientoUseCase {
 
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+
   private final MovimientoRepository movimientoRepository;
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
 
   @Transactional
-  public MovimientoInventario ejecutar(
-          MovimientoInventario movimiento) {
+  public MovimientoInventario ejecutar(MovimientoInventario movimiento) {
+    if (movimiento == null || movimiento.getProductId() == null) {
+      throw new IllegalArgumentException("El movimiento debe especificar productId");
+    }
+    if (movimiento.getType() == null || movimiento.getType().isBlank()) {
+      throw new IllegalArgumentException("El tipo de movimiento es obligatorio");
+    }
+    if (movimiento.getQuantity() == null) {
+      throw new IllegalArgumentException("La cantidad del movimiento es obligatoria");
+    }
 
-    log.info("Registrando movimiento tipo: {} para producto: {}",
-            movimiento.getType(), movimiento.getProductId());
+    String tipo = movimiento.getType().trim().toLowerCase(Locale.ROOT);
+    validarTipoYCantidad(tipo, movimiento.getQuantity());
+    movimiento.setType(tipo);
 
-    // Verificar que el producto existe
-    Producto producto = productoRepository
-            .findById(movimiento.getProductId())
-            .orElseThrow(() -> new ProductoNotFoundException(
-                    movimiento.getProductId().toString()));
+    log.info("Registrando movimiento tipo: {} para producto: {}", tipo, movimiento.getProductId());
+
+    Producto producto = productoRepository.findById(movimiento.getProductId())
+            .orElseThrow(() -> new ProductoNotFoundException(movimiento.getProductId().toString()));
 
     movimiento.setProductName(producto.getName());
 
-    // Si tiene variante — actualizar stock de variante
     if (movimiento.getVarianteId() != null) {
-      Variante variante = varianteRepository
-              .findById(movimiento.getVarianteId())
-              .orElseThrow(() -> new RuntimeException(
-                      "Variante no encontrada"));
+      Variante variante = varianteRepository.findById(movimiento.getVarianteId())
+              .orElseThrow(() -> new VarianteNotFoundException(movimiento.getVarianteId().toString()));
 
-      int stockAntes = variante.getStock();
-      int stockDespues = calcularStockDespues(
-              movimiento.getType(),
-              stockAntes,
-              movimiento.getQuantity());
+      if (!producto.getId().equals(variante.getProductId())) {
+        throw new IllegalArgumentException(
+                "La variante " + variante.getId() + " no pertenece al producto " + producto.getId());
+      }
+
+      int stockAntes = variante.getStock() != null ? variante.getStock() : 0;
+      int stockDespues = calcularStockDespues(tipo, stockAntes, movimiento.getQuantity());
+      int delta = stockDespues - stockAntes;
 
       movimiento.setQuantityBefore(stockAntes);
       movimiento.setQuantityAfter(stockDespues);
@@ -57,17 +70,17 @@ public class RegistrarMovimientoUseCase {
       variante.setStock(stockDespues);
       varianteRepository.save(variante);
 
-      log.info("Stock variante {}-{}: {} → {}",
-              variante.getSize(), variante.getColor(),
-              stockAntes, stockDespues);
+      // Mantener sincronizado el stock general del producto padre con sus variantes
+      int stockProductoActual = producto.getStock() != null ? producto.getStock() : 0;
+      producto.setStock(Math.max(0, stockProductoActual + delta));
+      productoRepository.save(producto);
 
+      log.info("Stock variante {}-{}: {} -> {} (stock producto: {} -> {})",
+              variante.getSize(), variante.getColor(), stockAntes, stockDespues,
+              stockProductoActual, producto.getStock());
     } else {
-      // Sin variante — actualizar stock del producto
-      int stockAntes = producto.getStock();
-      int stockDespues = calcularStockDespues(
-              movimiento.getType(),
-              stockAntes,
-              movimiento.getQuantity());
+      int stockAntes = producto.getStock() != null ? producto.getStock() : 0;
+      int stockDespues = calcularStockDespues(tipo, stockAntes, movimiento.getQuantity());
 
       movimiento.setQuantityBefore(stockAntes);
       movimiento.setQuantityAfter(stockDespues);
@@ -75,40 +88,47 @@ public class RegistrarMovimientoUseCase {
       producto.setStock(stockDespues);
       productoRepository.save(producto);
 
-      log.info("Stock producto {}: {} → {}",
-              producto.getName(), stockAntes, stockDespues);
+      log.info("Stock producto {}: {} -> {}", producto.getName(), stockAntes, stockDespues);
     }
 
-    // Calcular costo total
     movimiento.calcularTotalCost();
+    movimiento.setMovementNumber(generarNumero(tipo));
+    movimiento.setCreatedAt(LocalDateTime.now(ZONA_PERU));
 
-    // Generar número de movimiento
-    movimiento.setMovementNumber(
-            generarNumero(movimiento.getType()));
-
-    movimiento.setCreatedAt(LocalDateTime.now());
-
-    MovimientoInventario guardado =
-            movimientoRepository.save(movimiento);
-
-    log.info("Movimiento registrado: {}",
-            guardado.getMovementNumber());
+    MovimientoInventario guardado = movimientoRepository.save(movimiento);
+    log.info("Movimiento registrado: {}", guardado.getMovementNumber());
 
     return guardado;
   }
 
-  private int calcularStockDespues(
-          String type, int stockActual, int cantidad) {
+  private void validarTipoYCantidad(String tipo, int cantidad) {
+    switch (tipo) {
+      case "entrada" -> {
+        if (cantidad <= 0) {
+          throw new IllegalArgumentException("La cantidad en una entrada debe ser mayor a 0");
+        }
+      }
+      case "ajuste" -> {
+        if (cantidad < 0) {
+          throw new IllegalArgumentException("El stock objetivo en un ajuste no puede ser negativo");
+        }
+      }
+      default -> throw new IllegalArgumentException(
+              "Tipo de movimiento no valido: '" + tipo + "'. Valores permitidos: entrada, ajuste");
+    }
+  }
+
+  private int calcularStockDespues(String type, int stockActual, int cantidad) {
     return switch (type) {
       case "entrada" -> stockActual + cantidad;
-      case "ajuste"  -> cantidad;
-      default -> stockActual;
+      case "ajuste" -> cantidad;
+      default -> throw new IllegalArgumentException("Tipo de movimiento no valido: " + type);
     };
   }
 
   private String generarNumero(String type) {
     String prefijo = "entrada".equals(type) ? "ENTR" : "AJUS";
-    long count = movimientoRepository.countByType(type);
-    return String.format("%s-%04d", prefijo, count + 1);
+    Long secuencia = movimientoRepository.nextMovementSequence(type);
+    return String.format("%s-%04d", prefijo, secuencia);
   }
 }

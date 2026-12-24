@@ -11,13 +11,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ActualizarProductoUseCase {
+
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
 
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
@@ -27,64 +36,124 @@ public class ActualizarProductoUseCase {
     log.info("Actualizando producto con id: {}", id);
 
     Producto productoExistente = productoRepository.findById(id)
-            .orElseThrow(() -> {
-              log.error("Producto no encontrado con id: {}", id);
-              return new ProductoNotFoundException(id.toString());
-            });
+            .orElseThrow(() -> new ProductoNotFoundException(id.toString()));
 
-    productoExistente.setName(productoActualizado.getName());
-    productoExistente.setCategoria(productoActualizado.getCategoria());
-    productoExistente.setBrand(productoActualizado.getBrand());
-    productoExistente.setPrice(productoActualizado.getPrice());
-    productoExistente.setCost(productoActualizado.getCost());
-    
-    // Recalcular stock si hay variantes
-    if (variantesActualizadas != null && !variantesActualizadas.isEmpty()) {
-      int stockTotal = variantesActualizadas.stream()
-              .mapToInt(v -> v.getStock() != null ? v.getStock() : 0)
-              .sum();
-      productoExistente.setStock(stockTotal);
-      log.info("Stock total actualizado desde variantes: {}", stockTotal);
-    } else {
-      productoExistente.setStock(productoActualizado.getStock());
+    if (productoActualizado.getName() != null) {
+      productoExistente.setName(productoActualizado.getName());
+    }
+    if (productoActualizado.getCategoria() != null) {
+      productoExistente.setCategoria(productoActualizado.getCategoria());
+    }
+    if (productoActualizado.getBrand() != null) {
+      productoExistente.setBrand(productoActualizado.getBrand());
+    }
+    if (productoActualizado.getPrice() != null) {
+      productoExistente.setPrice(productoActualizado.getPrice());
+    }
+    if (productoActualizado.getCost() != null) {
+      productoExistente.setCost(productoActualizado.getCost());
+    }
+    if (productoActualizado.getMinStock() != null) {
+      productoExistente.setMinStock(productoActualizado.getMinStock());
+    }
+    if (productoActualizado.getSizes() != null) {
+      productoExistente.setSizes(productoActualizado.getSizes());
+    }
+    if (productoActualizado.getColors() != null) {
+      productoExistente.setColors(productoActualizado.getColors());
+    }
+    if (productoActualizado.getImage() != null) {
+      productoExistente.setImage(productoActualizado.getImage());
+    }
+    if (productoActualizado.getBarcode() != null) {
+      productoExistente.setBarcode(productoActualizado.getBarcode());
+    }
+    if (productoActualizado.getStatus() != null) {
+      productoExistente.setStatus(productoActualizado.getStatus());
     }
 
-    productoExistente.setMinStock(productoActualizado.getMinStock());
-    productoExistente.setSizes(productoActualizado.getSizes());
-    productoExistente.setColors(productoActualizado.getColors());
-    productoExistente.setImage(productoActualizado.getImage());
-    productoExistente.setBarcode(productoActualizado.getBarcode());
-    productoExistente.setStatus(productoActualizado.getStatus());
-    productoExistente.setUpdatedAt(LocalDateTime.now());
+    List<Variante> variantesActuales = varianteRepository.findByProductId(id);
+    List<Variante> variantesFinales;
+
+    if (variantesActualizadas != null) {
+      variantesFinales = sincronizarVariantes(id, variantesActuales, variantesActualizadas);
+      if (!variantesFinales.isEmpty()) {
+        int stockTotal = variantesFinales.stream()
+                .mapToInt(v -> v.getStock() != null ? v.getStock() : 0)
+                .sum();
+        productoExistente.setStock(stockTotal);
+        log.info("Stock total actualizado desde variantes: {}", stockTotal);
+      } else if (productoActualizado.getStock() != null) {
+        productoExistente.setStock(productoActualizado.getStock());
+      }
+    } else {
+      variantesFinales = variantesActuales;
+      if (!variantesActuales.isEmpty()) {
+        int stockTotal = variantesActuales.stream()
+                .mapToInt(v -> v.getStock() != null ? v.getStock() : 0)
+                .sum();
+        productoExistente.setStock(stockTotal);
+      } else if (productoActualizado.getStock() != null) {
+        productoExistente.setStock(productoActualizado.getStock());
+      }
+    }
+
+    productoExistente.setUpdatedAt(LocalDateTime.now(ZONA_PERU));
 
     Producto actualizado = productoRepository.save(productoExistente);
+    actualizado.setVariantes(variantesFinales);
     log.info("Producto actualizado exitosamente: {}", actualizado.getName());
 
-    // Sincronizar variantes
-    if (variantesActualizadas != null) {
-      List<Variante> variantesActuales = varianteRepository.findByProductId(id);
-      
-      List<UUID> idsNuevos = variantesActualizadas.stream()
-              .filter(v -> v.getId() != null)
-              .map(Variante::getId)
-              .toList();
+    return actualizado;
+  }
 
-      // Eliminar variantes que ya no pertenecen al producto
-      for (Variante actual : variantesActuales) {
-        if (!idsNuevos.contains(actual.getId())) {
-          varianteRepository.deleteById(actual.getId());
-          log.info("Variante eliminada: {}", actual.getId());
-        }
+  private List<Variante> sincronizarVariantes(
+          UUID productId,
+          List<Variante> existentes,
+          List<Variante> entrantes) {
+
+    Map<UUID, Variante> existentesPorId = existentes.stream()
+            .filter(v -> v.getId() != null)
+            .collect(Collectors.toMap(Variante::getId, Function.identity(), (a, b) -> a));
+
+    Set<UUID> idsConservados = new HashSet<>();
+    List<Variante> resultado = new ArrayList<>(entrantes.size());
+
+    for (Variante incoming : entrantes) {
+      if (incoming.getStock() != null && incoming.getStock() < 0) {
+        throw new IllegalArgumentException("El stock de la variante no puede ser negativo");
       }
 
-      // Guardar o actualizar las variantes enviadas
-      for (Variante variante : variantesActualizadas) {
-        variante.setProductId(id);
-        varianteRepository.save(variante);
-        log.info("Variante guardada/actualizada (Talla: {}, Color: {}, Stock: {})", variante.getSize(), variante.getColor(), variante.getStock());
+      if (incoming.getId() != null) {
+        Variante existente = existentesPorId.get(incoming.getId());
+        if (existente == null) {
+          throw new IllegalArgumentException(
+                  "La variante " + incoming.getId() + " no pertenece al producto " + productId);
+        }
+        // Preserva ID y @Version existente al actualizar
+        existente.setSize(incoming.getSize());
+        existente.setColor(incoming.getColor());
+        existente.setStock(incoming.getStock() != null ? incoming.getStock() : 0);
+        existente.setBarcode(incoming.getBarcode());
+        resultado.add(varianteRepository.save(existente));
+        idsConservados.add(existente.getId());
+      } else {
+        incoming.setProductId(productId);
+        incoming.setVersion(null);
+        if (incoming.getStock() == null) {
+          incoming.setStock(0);
+        }
+        resultado.add(varianteRepository.save(incoming));
       }
     }
 
-    return actualizado;
+    for (Variante actual : existentes) {
+      if (actual.getId() != null && !idsConservados.contains(actual.getId())) {
+        varianteRepository.deleteById(actual.getId());
+        log.info("Variante eliminada: {}", actual.getId());
+      }
+    }
+
+    return resultado;
   }
 }

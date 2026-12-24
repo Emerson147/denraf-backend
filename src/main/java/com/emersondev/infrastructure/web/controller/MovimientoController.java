@@ -75,13 +75,8 @@ public class MovimientoController {
                     ? Sort.by(sortBy).ascending()
                     : Sort.by(sortBy).descending());
 
-    Page<MovimientoInventario> movimientos;
-
-    if (type != null) {
-      movimientos = obtenerUseCase.obtenerPorTipoPaginado(type, pageable);
-    } else {
-      movimientos = obtenerUseCase.obtenerTodosPaginado(pageable);
-    }
+    Page<MovimientoInventario> movimientos = obtenerUseCase.obtenerPorFiltros(
+            type, productId, desde, hasta, pageable);
 
     return ResponseEntity.ok(movimientos.map(this::toResponse));
   }

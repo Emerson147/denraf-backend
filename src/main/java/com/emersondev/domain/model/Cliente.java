@@ -25,9 +25,9 @@ public class Cliente {
   private LocalDateTime lastPurchaseDate;
   private String tier; // nuevo, silver, gold
   private List<String> preferences;
+  private Long version;
   private LocalDateTime createdAt;
 
-  // Reglas de negocio — actualizar tier automáticamente
   public void actualizarTier() {
     if (this.totalPurchases == null) {
       this.tier = "nuevo";
@@ -42,8 +42,10 @@ public class Cliente {
     }
   }
 
-  // Regla de negocio — registrar una compra
   public void registrarCompra(BigDecimal monto) {
+    if (monto == null || monto.compareTo(BigDecimal.ZERO) < 0) {
+      throw new IllegalArgumentException("El monto de la compra no puede ser nulo ni negativo");
+    }
     if (this.totalPurchases == null) {
       this.totalPurchases = BigDecimal.ZERO;
     }
@@ -52,7 +54,20 @@ public class Cliente {
     this.actualizarTier();
   }
 
-  // Regla de negocio — actualizar perfil con datos nuevos (solo si no son nulos)
+  public void revertirCompra(BigDecimal monto) {
+    if (monto == null || monto.compareTo(BigDecimal.ZERO) <= 0) {
+      return;
+    }
+    if (this.totalPurchases == null) {
+      this.totalPurchases = BigDecimal.ZERO;
+    }
+    BigDecimal nuevoTotal = this.totalPurchases.subtract(monto);
+    this.totalPurchases = nuevoTotal.compareTo(BigDecimal.ZERO) < 0
+            ? BigDecimal.ZERO
+            : nuevoTotal;
+    this.actualizarTier();
+  }
+
   public void actualizarPerfil(Cliente datosNuevos) {
     if (datosNuevos.getName() != null) this.name = datosNuevos.getName();
     if (datosNuevos.getPhone() != null) this.phone = datosNuevos.getPhone();
@@ -61,7 +76,11 @@ public class Cliente {
     if (datosNuevos.getPreferences() != null) this.preferences = datosNuevos.getPreferences();
   }
 
-  public boolean esGold() { return "gold".equals(this.tier); }
-  public boolean esSilver() { return "silver".equals(this.tier); }
+  public boolean esGold() {
+    return "gold".equals(this.tier);
+  }
 
+  public boolean esSilver() {
+    return "silver".equals(this.tier);
+  }
 }

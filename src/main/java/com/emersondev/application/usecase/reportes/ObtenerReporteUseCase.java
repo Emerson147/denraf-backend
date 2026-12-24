@@ -1,37 +1,62 @@
 package com.emersondev.application.usecase.reportes;
 
-import com.emersondev.domain.model.*;
-import com.emersondev.domain.model.ReporteVentas.*;
+import com.emersondev.domain.model.Producto;
+import com.emersondev.domain.model.ReporteVentas;
+import com.emersondev.domain.model.ReporteVentas.ProductoABC;
+import com.emersondev.domain.model.ReporteVentas.ProductoReporte;
+import com.emersondev.domain.model.ReporteVentas.VendedorReporte;
+import com.emersondev.domain.model.Venta;
+import com.emersondev.domain.model.VentaItem;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.TextStyle;
-import java.util.*;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class ObtenerReporteUseCase {
+
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
 
   private final VentaRepository ventaRepository;
   private final ProductoRepository productoRepository;
 
   public ReporteVentas ejecutar(
-          LocalDateTime desde, LocalDateTime hasta,
+          LocalDateTime desde,
+          LocalDateTime hasta,
           String periodo) {
+
+    if (desde == null || hasta == null) {
+      throw new IllegalArgumentException("Las fechas desde y hasta son obligatorias");
+    }
 
     log.info("Generando reporte desde {} hasta {}", desde, hasta);
 
-    List<Venta> ventas = ventaRepository
-            .findByStatus("completed").stream()
+    // Una sola consulta de ventas completadas reutilizada en todo el reporte
+    List<Venta> todasCompletadas = ventaRepository.findByStatus("completed");
+
+    List<Venta> ventas = todasCompletadas.stream()
             .filter(v -> v.getCreatedAt() != null
                     && !v.getCreatedAt().isBefore(desde)
                     && !v.getCreatedAt().isAfter(hasta))
@@ -40,17 +65,17 @@ public class ObtenerReporteUseCase {
     List<Producto> productos = productoRepository.findAll();
 
     Map<UUID, BigDecimal> costos = productos.stream()
+            .filter(p -> p.getId() != null)
             .collect(Collectors.toMap(
                     Producto::getId,
-                    p -> p.getCost() != null
-                            ? p.getCost() : BigDecimal.ZERO,
+                    p -> p.getCost() != null ? p.getCost() : BigDecimal.ZERO,
                     (a, b) -> a));
 
     Map<UUID, String> categorias = productos.stream()
+            .filter(p -> p.getId() != null)
             .collect(Collectors.toMap(
                     Producto::getId,
-                    p -> p.getCategoria() != null
-                            ? p.getCategoria() : "Sin categoría",
+                    p -> p.getCategoria() != null ? p.getCategoria() : "Sin categoría",
                     (a, b) -> a));
 
     ReporteVentas reporte = new ReporteVentas();
@@ -59,65 +84,58 @@ public class ObtenerReporteUseCase {
     reporte.setPeriodo(periodo);
 
     // RESUMEN EJECUTIVO
-    calcularResumen(reporte, ventas, costos);
+    calcularResumen(reporte, ventas, todasCompletadas, costos);
 
-    // VENTAS POR DÍA
+    // VENTAS POR DIA
     reporte.setVentasPorDia(calcularVentasPorDia(ventas));
 
     // FERIAS VS TIENDA
     calcularFeriasVsTienda(reporte, ventas, costos);
 
-    // TOP PRODUCTOS
-    reporte.setTopProductos(
-            calcularTopProductos(ventas, costos, categorias, 10));
+    // TOP PRODUCTOS y ANALISIS ABC calculados una sola vez con precision BigDecimal
+    List<ProductoReporte> todosLosProductos = calcularProductosAgregados(ventas, costos, categorias);
+    reporte.setTopProductos(todosLosProductos.stream().limit(10).toList());
+    calcularABC(reporte, todosLosProductos);
 
-    // DISTRIBUCIÓN POR CATEGORÍA
-    reporte.setVentasPorCategoria(
-            calcularPorCategoria(ventas, categorias));
+    // DISTRIBUCION POR CATEGORIA
+    reporte.setVentasPorCategoria(calcularPorCategoria(ventas, categorias));
 
     // VENTAS POR VENDEDOR
-    reporte.setVentasPorVendedor(
-            calcularPorVendedor(ventas));
+    reporte.setVentasPorVendedor(calcularPorVendedor(ventas));
 
     reporte.setNombreFeriaJueves("Acobamba");
     reporte.setNombreFeriaDomingo("Paucara");
 
-    // ANÁLISIS ABC
-    calcularABC(reporte, ventas, costos, categorias);
-
-    // TENDENCIA FERIAS
-    calcularTendenciaFerias(reporte);
+    // TENDENCIA FERIAS (promedio movil de las ultimas 4 ferias reales por fecha)
+    calcularTendenciaFerias(reporte, todasCompletadas);
 
     log.info("Reporte generado con {} ventas", ventas.size());
     return reporte;
   }
 
-  // =============================================
-  // RESUMEN EJECUTIVO
-  // =============================================
-
-  private void calcularResumen(ReporteVentas reporte,
-                               List<Venta> ventas,
-                               Map<UUID, BigDecimal> costos) {
+  private void calcularResumen(
+          ReporteVentas reporte,
+          List<Venta> ventas,
+          List<Venta> todasCompletadas,
+          Map<UUID, BigDecimal> costos) {
 
     BigDecimal ingresos = ventas.stream()
             .map(Venta::getTotal)
             .filter(Objects::nonNull)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
 
     BigDecimal ganancia = calcularGananciaTotal(ventas, costos);
 
     int unidades = ventas.stream()
             .filter(v -> v.getItems() != null)
             .flatMap(v -> v.getItems().stream())
-            .mapToInt(VentaItem::getQuantity)
+            .mapToInt(item -> item.getQuantity() != null ? item.getQuantity() : 0)
             .sum();
 
     BigDecimal ticket = ventas.isEmpty()
             ? BigDecimal.ZERO
-            : ingresos.divide(
-            BigDecimal.valueOf(ventas.size()),
-            2, RoundingMode.HALF_UP);
+            : ingresos.divide(BigDecimal.valueOf(ventas.size()), 2, RoundingMode.HALF_UP);
 
     reporte.setIngresosTotales(ingresos);
     reporte.setGananciaNeta(ganancia);
@@ -125,31 +143,26 @@ public class ObtenerReporteUseCase {
     reporte.setTotalVentas(ventas.size());
     reporte.setTicketPromedio(ticket);
 
-    // Crecimiento vs semana anterior
-    LocalDateTime inicioSemanaAnterior =
-            reporte.getDesde().minusWeeks(1);
-    LocalDateTime finSemanaAnterior = reporte.getDesde();
+    // Comparacion contra un periodo anterior de igual duracion
+    Duration duracion = Duration.between(reporte.getDesde(), reporte.getHasta());
+    if (duracion.isZero() || duracion.isNegative()) {
+      duracion = Duration.ofDays(7);
+    }
+    LocalDateTime inicioAnterior = reporte.getDesde().minus(duracion);
+    LocalDateTime finAnterior = reporte.getDesde();
 
-    List<Venta> ventasSemanaAnterior = ventaRepository
-            .findByStatus("completed").stream()
+    BigDecimal ingresosPeriodoAnterior = todasCompletadas.stream()
             .filter(v -> v.getCreatedAt() != null
-                    && !v.getCreatedAt().isBefore(
-                    inicioSemanaAnterior)
-                    && v.getCreatedAt().isBefore(
-                    finSemanaAnterior))
-            .toList();
+                    && !v.getCreatedAt().isBefore(inicioAnterior)
+                    && v.getCreatedAt().isBefore(finAnterior))
+            .map(Venta::getTotal)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-    BigDecimal ingresosSemanaAnterior =
-            ventasSemanaAnterior.stream()
-                    .map(Venta::getTotal)
-                    .filter(Objects::nonNull)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-    if (ingresosSemanaAnterior.compareTo(BigDecimal.ZERO) > 0) {
+    if (ingresosPeriodoAnterior.compareTo(BigDecimal.ZERO) > 0) {
       BigDecimal crecimiento = ingresos
-              .subtract(ingresosSemanaAnterior)
-              .divide(ingresosSemanaAnterior, 4,
-                      RoundingMode.HALF_UP)
+              .subtract(ingresosPeriodoAnterior)
+              .divide(ingresosPeriodoAnterior, 4, RoundingMode.HALF_UP)
               .multiply(BigDecimal.valueOf(100))
               .setScale(1, RoundingMode.HALF_UP);
       reporte.setCrecimientoSemanal(crecimiento);
@@ -158,60 +171,51 @@ public class ObtenerReporteUseCase {
     }
   }
 
-  // =============================================
-  // FERIAS VS TIENDA
-  // =============================================
+  private void calcularFeriasVsTienda(
+          ReporteVentas reporte,
+          List<Venta> ventas,
+          Map<UUID, BigDecimal> costos) {
 
-  private void calcularFeriasVsTienda(ReporteVentas reporte,
-                                      List<Venta> ventas,
-                                      Map<UUID, BigDecimal> costos) {
-
-    // Ferias = jueves y domingo
     List<Venta> ventasFerias = ventas.stream()
+            .filter(v -> v.getCreatedAt() != null)
             .filter(v -> {
-              DayOfWeek dia = v.getCreatedAt()
-                      .getDayOfWeek();
-              return dia == DayOfWeek.THURSDAY
-                      || dia == DayOfWeek.SUNDAY;
+              DayOfWeek dia = v.getCreatedAt().getDayOfWeek();
+              return dia == DayOfWeek.THURSDAY || dia == DayOfWeek.SUNDAY;
             }).toList();
 
     List<Venta> ventasTienda = ventas.stream()
+            .filter(v -> v.getCreatedAt() != null)
             .filter(v -> {
-              DayOfWeek dia = v.getCreatedAt()
-                      .getDayOfWeek();
-              return dia != DayOfWeek.THURSDAY
-                      && dia != DayOfWeek.SUNDAY;
+              DayOfWeek dia = v.getCreatedAt().getDayOfWeek();
+              return dia != DayOfWeek.THURSDAY && dia != DayOfWeek.SUNDAY;
             }).toList();
 
     BigDecimal ingresosFerias = ventasFerias.stream()
             .map(Venta::getTotal)
             .filter(Objects::nonNull)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
 
     BigDecimal ingresosTienda = ventasTienda.stream()
             .map(Venta::getTotal)
             .filter(Objects::nonNull)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
 
     reporte.setVentasFerias(ingresosFerias);
-    reporte.setGananciaFerias(
-            calcularGananciaTotal(ventasFerias, costos));
+    reporte.setGananciaFerias(calcularGananciaTotal(ventasFerias, costos));
     reporte.setVentasTienda(ingresosTienda);
-    reporte.setGananciaTienda(
-            calcularGananciaTotal(ventasTienda, costos));
+    reporte.setGananciaTienda(calcularGananciaTotal(ventasTienda, costos));
 
-    // Mejor feria — día con más ingresos entre jueves y domingo
-    Map<String, BigDecimal> ingresosPorFeria =
-            new LinkedHashMap<>();
+    Map<String, BigDecimal> ingresosPorFeria = new LinkedHashMap<>();
     ingresosPorFeria.put("Jueves", BigDecimal.ZERO);
     ingresosPorFeria.put("Domingo", BigDecimal.ZERO);
 
     ventasFerias.forEach(v -> {
-      String dia = v.getCreatedAt().getDayOfWeek()
-              == DayOfWeek.THURSDAY ? "Jueves" : "Domingo";
-      ingresosPorFeria.merge(dia,
-              v.getTotal() != null
-                      ? v.getTotal() : BigDecimal.ZERO,
+      String dia = v.getCreatedAt().getDayOfWeek() == DayOfWeek.THURSDAY ? "Jueves" : "Domingo";
+      ingresosPorFeria.merge(
+              dia,
+              v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO,
               BigDecimal::add);
     });
 
@@ -221,7 +225,7 @@ public class ObtenerReporteUseCase {
             .ifPresentOrElse(
                     e -> {
                       reporte.setMejorFeria(e.getKey());
-                      reporte.setIngresosMejorFeria(e.getValue());
+                      reporte.setIngresosMejorFeria(e.getValue().setScale(2, RoundingMode.HALF_UP));
                     },
                     () -> {
                       reporte.setMejorFeria("Sin ventas en ferias");
@@ -229,74 +233,60 @@ public class ObtenerReporteUseCase {
                     });
   }
 
-  // =============================================
-  // TOP PRODUCTOS
-  // =============================================
-
-  private List<ProductoReporte> calcularTopProductos(
+  private List<ProductoReporte> calcularProductosAgregados(
           List<Venta> ventas,
           Map<UUID, BigDecimal> costos,
-          Map<UUID, String> categorias,
-          int limite) {
+          Map<UUID, String> categorias) {
 
-    Map<UUID, int[]> stats = new HashMap<>();
+    Map<UUID, ProductoAcumulado> stats = new HashMap<>();
 
     ventas.stream()
             .filter(v -> v.getItems() != null)
             .flatMap(v -> v.getItems().stream())
-            .forEach(item -> stats.merge(
-                    item.getProductId(),
-                    new int[]{item.getQuantity(),
-                            item.getSubtotal().intValue()},
-                    (a, b) -> new int[]{
-                            a[0] + b[0], a[1] + b[1]}));
+            .filter(item -> item.getProductId() != null)
+            .forEach(item -> {
+              int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+              BigDecimal subtotal = item.getSubtotal() != null ? item.getSubtotal() : BigDecimal.ZERO;
+              BigDecimal unitCost = item.getUnitCost() != null
+                      ? item.getUnitCost()
+                      : costos.getOrDefault(item.getProductId(), BigDecimal.ZERO);
+              BigDecimal costoLinea = unitCost.multiply(BigDecimal.valueOf(qty));
+
+              stats.compute(item.getProductId(), (k, acc) -> {
+                if (acc == null) {
+                  acc = new ProductoAcumulado(
+                          item.getProductName() != null ? item.getProductName() : "Desconocido");
+                }
+                acc.unidades += qty;
+                acc.ingresos = acc.ingresos.add(subtotal);
+                acc.costoTotal = acc.costoTotal.add(costoLinea);
+                return acc;
+              });
+            });
 
     return stats.entrySet().stream()
             .map(entry -> {
               UUID id = entry.getKey();
-              BigDecimal costo = costos.getOrDefault(
-                      id, BigDecimal.ZERO);
-              BigDecimal ingresos = BigDecimal.valueOf(
-                      entry.getValue()[1]);
-              int unidades = entry.getValue()[0];
+              ProductoAcumulado acc = entry.getValue();
+              BigDecimal ingresos = acc.ingresos.setScale(2, RoundingMode.HALF_UP);
 
-              // Margen = (ingresos - costo*unidades) / ingresos
-              BigDecimal costoTotal = costo.multiply(
-                      BigDecimal.valueOf(unidades));
-              BigDecimal margen = ingresos.compareTo(
-                      BigDecimal.ZERO) > 0
-                      ? ingresos.subtract(costoTotal)
-                      .divide(ingresos, 4,
-                              RoundingMode.HALF_UP)
+              BigDecimal margen = ingresos.compareTo(BigDecimal.ZERO) > 0
+                      ? ingresos.subtract(acc.costoTotal)
+                      .divide(ingresos, 4, RoundingMode.HALF_UP)
                       .multiply(BigDecimal.valueOf(100))
                       .setScale(1, RoundingMode.HALF_UP)
                       : BigDecimal.ZERO;
 
-              // Buscar nombre del producto
-              String nombre = ventas.stream()
-                      .filter(v -> v.getItems() != null)
-                      .flatMap(v -> v.getItems().stream())
-                      .filter(i -> id.equals(i.getProductId()))
-                      .map(VentaItem::getProductName)
-                      .findFirst()
-                      .orElse("Desconocido");
-
               return new ProductoReporte(
-                      nombre,
+                      acc.nombre,
                       categorias.getOrDefault(id, ""),
-                      unidades,
+                      acc.unidades,
                       ingresos,
                       margen);
             })
-            .sorted(Comparator.comparing(
-                    ProductoReporte::ingresos).reversed())
-            .limit(limite)
+            .sorted(Comparator.comparing(ProductoReporte::ingresos).reversed())
             .toList();
   }
-
-  // =============================================
-  // DISTRIBUCIÓN POR CATEGORÍA
-  // =============================================
 
   private Map<String, BigDecimal> calcularPorCategoria(
           List<Venta> ventas,
@@ -308,41 +298,35 @@ public class ObtenerReporteUseCase {
             .filter(v -> v.getItems() != null)
             .flatMap(v -> v.getItems().stream())
             .forEach(item -> {
-              String cat = categorias.getOrDefault(
-                      item.getProductId(), "Sin categoría");
-              resultado.merge(cat,
-                      item.getSubtotal() != null
-                              ? item.getSubtotal()
-                              : BigDecimal.ZERO,
+              String cat = item.getProductId() != null
+                      ? categorias.getOrDefault(item.getProductId(), "Sin categoría")
+                      : "Sin categoría";
+              resultado.merge(
+                      cat,
+                      item.getSubtotal() != null ? item.getSubtotal() : BigDecimal.ZERO,
                       BigDecimal::add);
             });
 
     return resultado.entrySet().stream()
-            .sorted(Map.Entry.<String, BigDecimal>
-                    comparingByValue().reversed())
+            .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
             .collect(Collectors.toMap(
                     Map.Entry::getKey,
-                    Map.Entry::getValue,
+                    e -> e.getValue().setScale(2, RoundingMode.HALF_UP),
                     (a, b) -> a,
                     LinkedHashMap::new));
   }
 
-  // =============================================
-  // VENTAS POR VENDEDOR
-  // =============================================
-
-  private List<VendedorReporte> calcularPorVendedor(
-          List<Venta> ventas) {
-
+  private List<VendedorReporte> calcularPorVendedor(List<Venta> ventas) {
     BigDecimal totalGeneral = ventas.stream()
             .map(Venta::getTotal)
             .filter(Objects::nonNull)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
 
     Map<String, List<Venta>> porVendedor = ventas.stream()
-            .filter(v -> v.getCreatedBy() != null)
-            .collect(Collectors.groupingBy(
-                    Venta::getCreatedBy));
+            .collect(Collectors.groupingBy(v ->
+                    v.getCreatedBy() != null && !v.getCreatedBy().isBlank()
+                            ? v.getCreatedBy()
+                            : "Sin asignar"));
 
     return porVendedor.entrySet().stream()
             .map(entry -> {
@@ -350,21 +334,19 @@ public class ObtenerReporteUseCase {
               BigDecimal ingresos = ventasVendedor.stream()
                       .map(Venta::getTotal)
                       .filter(Objects::nonNull)
-                      .reduce(BigDecimal.ZERO,
-                              BigDecimal::add);
+                      .reduce(BigDecimal.ZERO, BigDecimal::add)
+                      .setScale(2, RoundingMode.HALF_UP);
 
               BigDecimal ticket = ventasVendedor.isEmpty()
                       ? BigDecimal.ZERO
                       : ingresos.divide(
-                      BigDecimal.valueOf(
-                              ventasVendedor.size()),
+                      BigDecimal.valueOf(ventasVendedor.size()),
                       2, RoundingMode.HALF_UP);
 
-              double participacion = totalGeneral.compareTo(
-                      BigDecimal.ZERO) > 0
-                      ? ingresos.divide(totalGeneral, 4,
-                              RoundingMode.HALF_UP)
+              double participacion = totalGeneral.compareTo(BigDecimal.ZERO) > 0
+                      ? ingresos.divide(totalGeneral, 4, RoundingMode.HALF_UP)
                       .multiply(BigDecimal.valueOf(100))
+                      .setScale(1, RoundingMode.HALF_UP)
                       .doubleValue()
                       : 0.0;
 
@@ -373,25 +355,13 @@ public class ObtenerReporteUseCase {
                       ventasVendedor.size(),
                       ingresos,
                       ticket,
-                      Math.round(participacion * 10.0) / 10.0);
+                      participacion);
             })
-            .sorted(Comparator.comparing(
-                    VendedorReporte::totalIngresos).reversed())
+            .sorted(Comparator.comparing(VendedorReporte::totalIngresos).reversed())
             .toList();
   }
 
-  // =============================================
-  // ANÁLISIS ABC
-  // =============================================
-
-  private void calcularABC(ReporteVentas reporte,
-                           List<Venta> ventas,
-                           Map<UUID, BigDecimal> costos,
-                           Map<UUID, String> categorias) {
-
-    List<ProductoReporte> todos = calcularTopProductos(
-            ventas, costos, categorias, Integer.MAX_VALUE);
-
+  private void calcularABC(ReporteVentas reporte, List<ProductoReporte> todos) {
     BigDecimal totalIngresos = todos.stream()
             .map(ProductoReporte::ingresos)
             .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -410,18 +380,14 @@ public class ObtenerReporteUseCase {
       double porcentaje = p.ingresos()
               .divide(totalIngresos, 4, RoundingMode.HALF_UP)
               .multiply(BigDecimal.valueOf(100))
+              .setScale(1, RoundingMode.HALF_UP)
               .doubleValue();
 
-//    Clasificar antes de acumular
-//    acumulado = acumulado.add(p.ingresos());
       double porcentajeAcumuladoAntes = acumulado
               .divide(totalIngresos, 4, RoundingMode.HALF_UP)
               .multiply(BigDecimal.valueOf(100))
               .doubleValue();
 
-      // A = primeros productos que suman 80%
-      // B = siguientes que suman hasta 95%
-      // C = el resto
       String clasificacion;
       if (porcentajeAcumuladoAntes < 80) {
         clasificacion = "A";
@@ -438,46 +404,32 @@ public class ObtenerReporteUseCase {
               p.categoria(),
               p.unidadesVendidas(),
               p.ingresos(),
-              Math.round(porcentaje * 10.0) / 10.0,
+              porcentaje,
               clasificacion));
     }
 
     reporte.setProductosA(productosABC.stream()
-            .filter(p -> "A".equals(p.clasificacion()))
-            .toList());
+            .filter(p -> "A".equals(p.clasificacion())).toList());
     reporte.setProductosB(productosABC.stream()
-            .filter(p -> "B".equals(p.clasificacion()))
-            .toList());
+            .filter(p -> "B".equals(p.clasificacion())).toList());
     reporte.setProductosC(productosABC.stream()
-            .filter(p -> "C".equals(p.clasificacion()))
-            .toList());
+            .filter(p -> "C".equals(p.clasificacion())).toList());
   }
 
-  // =============================================
-  // TENDENCIA FERIAS — PROMEDIO MÓVIL
-  // =============================================
+  private void calcularTendenciaFerias(
+          ReporteVentas reporte,
+          List<Venta> todasLasVentas) {
 
-  private void calcularTendenciaFerias(ReporteVentas reporte) {
+    LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
 
-    LocalDateTime ahora = LocalDateTime.now();
-    List<Venta> todasLasVentas = ventaRepository
-            .findByStatus("completed");
-
-    // Promedio móvil últimas 4 ferias de jueves
-    BigDecimal promedioJueves = calcularPromedioFeria(
-            todasLasVentas, DayOfWeek.THURSDAY, 4, ahora);
-
-    // Promedio móvil últimas 4 ferias de domingo
-    BigDecimal promedioDomingo = calcularPromedioFeria(
-            todasLasVentas, DayOfWeek.SUNDAY, 4, ahora);
+    BigDecimal promedioJueves = calcularPromedioFeria(todasLasVentas, DayOfWeek.THURSDAY, 4);
+    BigDecimal promedioDomingo = calcularPromedioFeria(todasLasVentas, DayOfWeek.SUNDAY, 4);
 
     reporte.setPromedioMovilJueves(promedioJueves);
     reporte.setPromedioMovilDomingo(promedioDomingo);
 
-    // Próxima feria
     DayOfWeek hoy = ahora.getDayOfWeek();
-    boolean proximaEsJueves = hoy.getValue() < 4
-            || hoy == DayOfWeek.SUNDAY
+    boolean proximaEsJueves = hoy == DayOfWeek.SUNDAY
             || hoy == DayOfWeek.MONDAY
             || hoy == DayOfWeek.TUESDAY
             || hoy == DayOfWeek.WEDNESDAY;
@@ -491,49 +443,36 @@ public class ObtenerReporteUseCase {
     }
   }
 
-  private BigDecimal calcularPromedioFeria(
-          List<Venta> ventas, DayOfWeek dia,
-          int ultimas, LocalDateTime ahora) {
-
-    // Agrupar ventas por semana del día específico
-    Map<String, BigDecimal> ventasPorFeria = new LinkedHashMap<>();
+  // Ordena por FECHA descendente (las N ferias mas recientes, no las de mayor monto historico)
+  BigDecimal calcularPromedioFeria(List<Venta> ventas, DayOfWeek dia, int ultimas) {
+    Map<LocalDate, BigDecimal> ventasPorFeria = new HashMap<>();
 
     ventas.stream()
             .filter(v -> v.getCreatedAt() != null
                     && v.getCreatedAt().getDayOfWeek() == dia)
             .forEach(v -> {
-              String semana = v.getCreatedAt()
-                      .toLocalDate().toString();
-              ventasPorFeria.merge(semana,
-                      v.getTotal() != null
-                              ? v.getTotal() : BigDecimal.ZERO,
+              LocalDate fechaFeria = v.getCreatedAt().toLocalDate();
+              ventasPorFeria.merge(
+                      fechaFeria,
+                      v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO,
                       BigDecimal::add);
             });
 
-    // Tomar las últimas N ferias
-    List<BigDecimal> ultimas4 = ventasPorFeria.values()
-            .stream()
-            .sorted(Comparator.reverseOrder())
+    List<BigDecimal> ultimasFerias = ventasPorFeria.entrySet().stream()
+            .sorted(Map.Entry.<LocalDate, BigDecimal>comparingByKey().reversed())
             .limit(ultimas)
+            .map(Map.Entry::getValue)
             .toList();
 
-    if (ultimas4.isEmpty()) return BigDecimal.ZERO;
+    if (ultimasFerias.isEmpty()) {
+      return BigDecimal.ZERO;
+    }
 
-    BigDecimal suma = ultimas4.stream()
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-    return suma.divide(
-            BigDecimal.valueOf(ultimas4.size()),
-            2, RoundingMode.HALF_UP);
+    BigDecimal suma = ultimasFerias.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    return suma.divide(BigDecimal.valueOf(ultimasFerias.size()), 2, RoundingMode.HALF_UP);
   }
 
-  // =============================================
-  // VENTAS POR DÍA
-  // =============================================
-
-  private Map<String, BigDecimal> calcularVentasPorDia(
-          List<Venta> ventas) {
-
+  private Map<String, BigDecimal> calcularVentasPorDia(List<Venta> ventas) {
     Map<String, BigDecimal> resultado = new LinkedHashMap<>();
     resultado.put("Lunes", BigDecimal.ZERO);
     resultado.put("Martes", BigDecimal.ZERO);
@@ -545,14 +484,10 @@ public class ObtenerReporteUseCase {
 
     ventas.forEach(v -> {
       if (v.getCreatedAt() != null) {
-        String dia = v.getCreatedAt().getDayOfWeek()
-                .getDisplayName(TextStyle.FULL,
-                        new Locale("es", "PE"));
-        String diaCapitalizado = dia.substring(0, 1)
-                .toUpperCase() + dia.substring(1);
-        resultado.merge(diaCapitalizado,
-                v.getTotal() != null
-                        ? v.getTotal() : BigDecimal.ZERO,
+        String dia = nombreDiaSemana(v.getCreatedAt().getDayOfWeek());
+        resultado.merge(
+                dia,
+                v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO,
                 BigDecimal::add);
       }
     });
@@ -560,25 +495,54 @@ public class ObtenerReporteUseCase {
     return resultado;
   }
 
-  // =============================================
-  // HELPER — GANANCIA TOTAL
-  // =============================================
+  private String nombreDiaSemana(DayOfWeek dayOfWeek) {
+    return switch (dayOfWeek) {
+      case MONDAY -> "Lunes";
+      case TUESDAY -> "Martes";
+      case WEDNESDAY -> "Miércoles";
+      case THURSDAY -> "Jueves";
+      case FRIDAY -> "Viernes";
+      case SATURDAY -> "Sábado";
+      case SUNDAY -> "Domingo";
+    };
+  }
 
   private BigDecimal calcularGananciaTotal(
           List<Venta> ventas,
           Map<UUID, BigDecimal> costos) {
 
-    return ventas.stream()
+    BigDecimal gananciaBruta = ventas.stream()
             .filter(v -> v.getItems() != null)
             .flatMap(v -> v.getItems().stream())
+            .filter(item -> item.getUnitPrice() != null && item.getQuantity() != null)
             .map(item -> {
-              BigDecimal costo = costos.getOrDefault(
-                      item.getProductId(), BigDecimal.ZERO);
+              BigDecimal costo = item.getUnitCost() != null
+                      ? item.getUnitCost()
+                      : (item.getProductId() != null
+                      ? costos.getOrDefault(item.getProductId(), BigDecimal.ZERO)
+                      : BigDecimal.ZERO);
               return item.getUnitPrice()
                       .subtract(costo)
-                      .multiply(BigDecimal.valueOf(
-                              item.getQuantity()));
+                      .multiply(BigDecimal.valueOf(item.getQuantity()));
             })
             .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+    BigDecimal descuentos = ventas.stream()
+            .map(Venta::getDiscount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+    return gananciaBruta.subtract(descuentos).setScale(2, RoundingMode.HALF_UP);
+  }
+
+  private static final class ProductoAcumulado {
+    final String nombre;
+    int unidades = 0;
+    BigDecimal ingresos = BigDecimal.ZERO;
+    BigDecimal costoTotal = BigDecimal.ZERO;
+
+    ProductoAcumulado(String nombre) {
+      this.nombre = nombre;
+    }
   }
 }

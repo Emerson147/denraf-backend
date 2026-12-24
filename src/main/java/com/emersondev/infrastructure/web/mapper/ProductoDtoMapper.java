@@ -32,7 +32,7 @@ public class ProductoDtoMapper {
 
   public List<Variante> toVariantesDomain(
           List<VarianteRequest> requests) {
-    if (requests == null) return List.of();
+    if (requests == null) return null;
     return requests.stream()
             .map(this::toVarianteDomain)
             .toList();
@@ -81,6 +81,7 @@ public class ProductoDtoMapper {
 
   private Variante toVarianteDomain(VarianteRequest request) {
     Variante variante = new Variante();
+    variante.setId(request.getId());
     variante.setSize(request.getSize());
     variante.setColor(request.getColor());
     variante.setStock(request.getStock() != null

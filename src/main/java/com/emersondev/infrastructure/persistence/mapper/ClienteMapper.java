@@ -21,6 +21,7 @@ public class ClienteMapper {
     entity.setTier(cliente.getTier() != null
             ? cliente.getTier() : "nuevo");
     entity.setPreferences(cliente.getPreferences());
+    entity.setVersion(cliente.getVersion());
     entity.setCreatedAt(cliente.getCreatedAt());
 
     return entity;
@@ -39,6 +40,7 @@ public class ClienteMapper {
     cliente.setLastPurchaseDate(entity.getLastPurchaseDate());
     cliente.setTier(entity.getTier());
     cliente.setPreferences(entity.getPreferences());
+    cliente.setVersion(entity.getVersion());
     cliente.setCreatedAt(entity.getCreatedAt());
 
     return cliente;

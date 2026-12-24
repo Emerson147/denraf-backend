@@ -25,7 +25,7 @@ public class GastoEntity {
   @Column(nullable = false)
   private String description;
 
-  @Column(nullable = false)
+  @Column(nullable = false, precision = 12, scale = 2)
   private BigDecimal amount;
 
   @Column

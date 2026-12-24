@@ -18,6 +18,7 @@ public class UserStatsMapper {
     e.setLongestStreak(s.getLongestStreak());
     e.setTotalSalesCompleted(s.getTotalSalesCompleted());
     e.setTotalRevenueGenerated(s.getTotalRevenueGenerated());
+    e.setVersion(s.getVersion());
     e.setJoinedAt(s.getJoinedAt());
     return e;
   }
@@ -33,6 +34,7 @@ public class UserStatsMapper {
     s.setLongestStreak(e.getLongestStreak());
     s.setTotalSalesCompleted(e.getTotalSalesCompleted());
     s.setTotalRevenueGenerated(e.getTotalRevenueGenerated());
+    s.setVersion(e.getVersion());
     s.setJoinedAt(e.getJoinedAt());
     return s;
   }

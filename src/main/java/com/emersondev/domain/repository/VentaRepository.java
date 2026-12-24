@@ -29,10 +29,19 @@ public interface VentaRepository {
 
   boolean existsById(UUID id);
 
-  // Para generar número de venta — cuántas ventas hay
+  boolean existsByProductId(UUID productId);
+
   Long countAll();
 
-  // Agregar al puerto
+  Long nextSaleSequence();
+
   Page<Venta> findAllPaginado(Pageable pageable);
+
   Page<Venta> findByStatusPaginado(String status, Pageable pageable);
+
+  Page<Venta> findByFiltros(
+          String status,
+          LocalDateTime desde,
+          LocalDateTime hasta,
+          Pageable pageable);
 }

@@ -8,6 +8,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,8 +38,9 @@ public class VentaEntity {
 
   @OneToMany(mappedBy = "venta",
           cascade = CascadeType.ALL,
+          orphanRemoval = true,
           fetch = FetchType.EAGER)
-  private List<VentaItemEntity> items;
+  private List<VentaItemEntity> items = new ArrayList<>();
 
   @Column(name = "subtotal", nullable = false, precision = 10, scale = 2)
   private BigDecimal subtotal;
@@ -63,6 +65,10 @@ public class VentaEntity {
 
   @Column(name = "created_by")
   private String createdBy;
+
+  @Version
+  @Column(name = "version")
+  private Long version;
 
   @Column(name = "created_at")
   private LocalDateTime createdAt;

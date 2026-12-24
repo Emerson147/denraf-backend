@@ -37,8 +37,12 @@ public class UserStatsEntity {
   @Column(name = "total_sales_completed")
   private Integer totalSalesCompleted;
 
-  @Column(name = "total_revenue_generated")
+  @Column(name = "total_revenue_generated", precision = 12, scale = 2)
   private BigDecimal totalRevenueGenerated;
+
+  @Version
+  @Column(name = "version")
+  private Long version;
 
   @Column(name = "joined_at")
   private LocalDateTime joinedAt;

@@ -9,71 +9,60 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class ObtenerProductosUseCase {
 
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
 
-  // Obtener todos
   public Page<Producto> obtenerTodos(String categoria, Pageable pageable) {
-
-    Page<Producto> page = categoria != null
-            ? productoRepository
-            .findByCategoriaPaginado(categoria, pageable)
+    Page<Producto> page = (categoria != null && !categoria.isBlank())
+            ? productoRepository.findByCategoriaPaginado(categoria.trim(), pageable)
             : productoRepository.findAllPaginado(pageable);
 
     cargarVariantes(page.getContent());
     return page;
   }
 
-  // Obtener por ID
   public Producto obtenerPorId(UUID id) {
     Producto producto = productoRepository.findById(id)
-            .orElseThrow(() ->
-                    new ProductoNotFoundException("Producto no encontrado con ID: " + id.toString()));
+            .orElseThrow(() -> new ProductoNotFoundException(id.toString()));
 
     producto.setVariantes(varianteRepository.findByProductId(id));
     return producto;
   }
 
-  // Obtener por categoría
   public List<Producto> obtenerPorCategoria(String category) {
-    return productoRepository.findByCategory(category);
+    List<Producto> productos = productoRepository.findByCategory(category);
+    cargarVariantes(productos);
+    return productos;
   }
 
-  // Obtener solo activos
   public List<Producto> obtenerActivos() {
-    List<Producto> productos =
-            productoRepository.findByStatus("active");
+    List<Producto> productos = productoRepository.findByStatus("active");
     cargarVariantes(productos);
     return productos;
   }
 
-  // Obtener con stock bajo
   public List<Producto> obtenerConStockBajo() {
-    List <Producto> productos =
-            productoRepository.findByStockBajo();
+    List<Producto> productos = productoRepository.findByStockBajo();
     cargarVariantes(productos);
     return productos;
   }
 
-  // Obtener todas la variantes
   public List<Variante> obtenerVariantes(UUID productoId) {
     return varianteRepository.findByProductId(productoId);
   }
 
-
   private void cargarVariantes(List<Producto> productos) {
     productos.forEach(p ->
-            p.setVariantes(
-                    varianteRepository.findByProductId(
-                            p.getId())));
+            p.setVariantes(varianteRepository.findByProductId(p.getId())));
   }
 }

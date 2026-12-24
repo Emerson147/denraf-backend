@@ -68,8 +68,10 @@ public class VentaDtoMapper {
       response.setItems(items);
       // Campo calculado — total de items
       response.setTotalItems(venta.getItems().stream()
-              .mapToInt(VentaItem::getQuantity)
+              .mapToInt(item -> item.getQuantity() != null ? item.getQuantity() : 0)
               .sum());
+    } else {
+      response.setTotalItems(0);
     }
 
     return response;
@@ -89,6 +91,7 @@ public class VentaDtoMapper {
     VentaItemResponse response = new VentaItemResponse();
     response.setId(item.getId());
     response.setProductId(item.getProductId());
+    response.setVarianteId(item.getVarianteId());
     response.setProductName(item.getProductName());
     response.setQuantity(item.getQuantity());
     response.setSize(item.getSize());

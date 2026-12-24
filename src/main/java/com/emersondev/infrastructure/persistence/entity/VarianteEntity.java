@@ -37,5 +37,5 @@ public class VarianteEntity {
 
   @Version
   @Column(name = "version")
-  private Long version = 0L;
+  private Long version;
 }

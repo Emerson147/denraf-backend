@@ -1,5 +1,6 @@
 package com.emersondev.domain.model;
 
+import com.emersondev.domain.exception.StockInsuficienteException;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,8 +35,10 @@ public class Producto {
   private LocalDateTime updatedAt;
   private List<Variante> variantes;
 
-  // Reglas de negocio del dominio
   public boolean tieneStockBajo() {
+    if (this.stock == null || this.minStock == null) {
+      return false;
+    }
     return this.stock <= this.minStock;
   }
 
@@ -44,13 +47,28 @@ public class Producto {
   }
 
   public BigDecimal calcularGanancia() {
+    if (this.price == null || this.cost == null) {
+      return BigDecimal.ZERO;
+    }
     return this.price.subtract(this.cost);
   }
 
   public void descontarStock(int cantidad) {
-    if (this.stock < cantidad) {
-      throw new RuntimeException("Stock insuficiente para: " + this.name);
+    if (cantidad <= 0) {
+      throw new IllegalArgumentException("La cantidad a descontar debe ser mayor a 0");
     }
-    this.stock -= cantidad;
+    int stockActual = this.stock != null ? this.stock : 0;
+    if (stockActual < cantidad) {
+      throw new StockInsuficienteException(this.name);
+    }
+    this.stock = stockActual - cantidad;
+  }
+
+  public void restaurarStock(int cantidad) {
+    if (cantidad <= 0) {
+      throw new IllegalArgumentException("La cantidad a restaurar debe ser mayor a 0");
+    }
+    int stockActual = this.stock != null ? this.stock : 0;
+    this.stock = stockActual + cantidad;
   }
 }
