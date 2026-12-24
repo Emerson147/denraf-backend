@@ -3,26 +3,29 @@ package com.emersondev.infrastructure.web.controller;
 import com.emersondev.application.usecase.venta.CancelarVentaUseCase;
 import com.emersondev.application.usecase.venta.ObtenerVentasUseCase;
 import com.emersondev.application.usecase.venta.RegistrarVentaUseCase;
+import com.emersondev.domain.exception.UsuarioNotFoundException;
+import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.model.Venta;
+import com.emersondev.domain.repository.UsuarioRepository;
 import com.emersondev.infrastructure.web.dto.request.VentaRequest;
 import com.emersondev.infrastructure.web.dto.response.VentaResponse;
 import com.emersondev.infrastructure.web.mapper.VentaDtoMapper;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
-
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
-import com.emersondev.infrastructure.persistence.repository.UsuarioRepositoryAdapter;
 
 @RestController
 @RequestMapping("/api/ventas")
@@ -33,7 +36,7 @@ public class VentaController {
   private final ObtenerVentasUseCase obtenerVentasUseCase;
   private final CancelarVentaUseCase cancelarVentaUseCase;
   private final VentaDtoMapper mapper;
-  private final UsuarioRepositoryAdapter usuarioRepository;
+  private final UsuarioRepository usuarioRepository;
 
   // POST /api/ventas
   @PostMapping
@@ -42,11 +45,15 @@ public class VentaController {
           @AuthenticationPrincipal UserDetails userDetails) {
 
     Venta venta = mapper.toDomain(request);
-    
-    // 🔥 FORZAR Vendedor ID desde la BD real de Java (previene falsificaciones y conflictos de frontend)
+
     if (userDetails != null) {
-        usuarioRepository.findByEmail(userDetails.getUsername())
-             .ifPresent(usuario -> venta.setVendedorId(usuario.getId()));
+      Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
+              .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
+      venta.setVendedorId(usuario.getId());
+      venta.setUserId(usuario.getId());
+      venta.setCreatedBy(usuario.getNombre() != null && !usuario.getNombre().isBlank()
+              ? usuario.getNombre()
+              : usuario.getEmail());
     }
 
     Venta registrada = registrarVentaUseCase.ejecutar(venta);
@@ -76,7 +83,7 @@ public class VentaController {
 
     return ResponseEntity.ok(
             obtenerVentasUseCase
-                    . obtenerTodos(status, desde, hasta, pageable)
+                    .obtenerTodos(status, desde, hasta, pageable)
                     .map(mapper::toResponse));
   }
 
@@ -97,7 +104,23 @@ public class VentaController {
 
   // POST /api/ventas/{id}/cancelar
   @PostMapping("/{id}/cancelar")
-  public ResponseEntity<VentaResponse> cancelar(@PathVariable UUID id) {
+  public ResponseEntity<VentaResponse> cancelar(
+          @PathVariable UUID id,
+          @AuthenticationPrincipal UserDetails userDetails) {
+
+    boolean isAdmin = userDetails != null && userDetails.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+
+    if (!isAdmin && userDetails != null) {
+      Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
+              .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
+      Venta venta = obtenerVentasUseCase.obtenerPorId(id);
+      if (!usuario.getId().equals(venta.getVendedorId())) {
+        throw new AccessDeniedException(
+                "Solo un administrador o el vendedor propietario puede cancelar esta venta");
+      }
+    }
+
     Venta cancelada = cancelarVentaUseCase.ejecutar(id);
     return ResponseEntity.ok(mapper.toResponse(cancelada));
   }

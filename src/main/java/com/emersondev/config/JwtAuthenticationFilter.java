@@ -1,6 +1,8 @@
 package com.emersondev.config;
 
 import com.emersondev.security.JwtService;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,6 +14,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -35,38 +38,41 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     final String authHeader = request.getHeader("Authorization");
 
-    // Si no hay header o no empieza con Bearer, continuar
     if (authHeader == null || !authHeader.startsWith("Bearer ")) {
       filterChain.doFilter(request, response);
       return;
     }
 
-    final String jwt = authHeader.substring(7);
-    final String email = jwtService.extractEmail(jwt);
+    final String jwt = authHeader.substring(7).trim();
+    if (jwt.isEmpty()) {
+      filterChain.doFilter(request, response);
+      return;
+    }
 
-    // Si hay email y no hay autenticación en el contexto
-    if (email != null && SecurityContextHolder.getContext()
-            .getAuthentication() == null) {
+    try {
+      Claims claims = jwtService.parseClaims(jwt);
+      String email = claims.getSubject();
 
-      UserDetails userDetails = userDetailsService
-              .loadUserByUsername(email);
+      if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+        UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
-      if (jwtService.isTokenValid(jwt, userDetails)) {
-        UsernamePasswordAuthenticationToken authToken =
-                new UsernamePasswordAuthenticationToken(
-                        userDetails,
-                        null,
-                        userDetails.getAuthorities());
+        if (jwtService.isTokenValid(claims, userDetails)) {
+          UsernamePasswordAuthenticationToken authToken =
+                  new UsernamePasswordAuthenticationToken(
+                          userDetails,
+                          null,
+                          userDetails.getAuthorities());
 
-        authToken.setDetails(
-                new WebAuthenticationDetailsSource()
-                        .buildDetails(request));
+          authToken.setDetails(
+                  new WebAuthenticationDetailsSource().buildDetails(request));
 
-        SecurityContextHolder.getContext()
-                .setAuthentication(authToken);
-
-        log.debug("Usuario autenticado: {}", email);
+          SecurityContextHolder.getContext().setAuthentication(authToken);
+          log.debug("Usuario autenticado: {}", email);
+        }
       }
+    } catch (JwtException | IllegalArgumentException | UsernameNotFoundException ex) {
+      SecurityContextHolder.clearContext();
+      log.debug("Autenticacion JWT rechazada: {}", ex.getMessage());
     }
 
     filterChain.doFilter(request, response);

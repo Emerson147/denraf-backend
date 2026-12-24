@@ -1,13 +1,14 @@
 package com.emersondev.infrastructure.web.controller;
 
 import com.emersondev.domain.exception.EmailYaRegistradoException;
+import com.emersondev.domain.exception.UsuarioNotFoundException;
 import com.emersondev.domain.model.Usuario;
-import com.emersondev.infrastructure.persistence.repository.UsuarioRepositoryAdapter;
+import com.emersondev.domain.repository.UsuarioRepository;
 import com.emersondev.infrastructure.web.dto.request.LoginRequest;
 import com.emersondev.infrastructure.web.dto.request.RegisterRequest;
+import com.emersondev.infrastructure.web.dto.request.UpdateUserRequest;
 import com.emersondev.infrastructure.web.dto.response.AuthResponse;
 import com.emersondev.security.JwtService;
-import com.emersondev.security.UserDetailsServiceImpl;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,16 +16,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Slf4j
 @RestController
@@ -33,35 +38,29 @@ import java.util.stream.Collectors;
 public class AuthController {
 
   private final AuthenticationManager authenticationManager;
-  private final UsuarioRepositoryAdapter usuarioRepository;
-  private final UserDetailsService userDetailsService;
+  private final UsuarioRepository usuarioRepository;
   private final JwtService jwtService;
   private final PasswordEncoder passwordEncoder;
-
 
   // POST: /api/auth/login
   @PostMapping("/login")
   public ResponseEntity<AuthResponse> login(
           @Valid @RequestBody LoginRequest request) {
 
-    log.info("Intento de Login: {}", request.getEmail());
+    String email = normalizeEmail(request.getEmail());
+    log.info("Intento de login: {}", email);
 
-    authenticationManager.authenticate(
-            new UsernamePasswordAuthenticationToken(
-                    request.getEmail(),
-                    request.getPassword()));
+    Authentication authentication = authenticationManager.authenticate(
+            new UsernamePasswordAuthenticationToken(email, request.getPassword()));
 
-    UserDetails userDetails = userDetailsService
-            .loadUserByUsername(request.getEmail());
+    UserDetails userDetails = (UserDetails) authentication.getPrincipal();
 
     Usuario usuario = usuarioRepository
-            .findByEmail(request.getEmail())
-            .orElseThrow(() -> new RuntimeException("Usuario no encontrado en la Base de datos"));
+            .findByEmail(userDetails.getUsername())
+            .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
 
-    String token = jwtService.generateToken(
-            userDetails, usuario.getRol());
-
-    log.info("Login exitoso: {}", request.getEmail());
+    String token = jwtService.generateToken(userDetails, usuario.getRol());
+    log.info("Login exitoso: {}", usuario.getEmail());
 
     return ResponseEntity.ok(new AuthResponse(
             token,
@@ -69,39 +68,49 @@ public class AuthController {
             usuario.getEmail(),
             usuario.getNombre(),
             usuario.getRol(),
-            86400000L));
+            jwtService.getExpiration()));
   }
 
   // POST: /api/auth/register
   @PostMapping("/register")
+  @Transactional
   public ResponseEntity<AuthResponse> register(
-          @Valid @RequestBody RegisterRequest request ) {
+          @Valid @RequestBody RegisterRequest request,
+          Authentication authentication) {
 
-    log.info("Registrando usuario: {}", request.getEmail());
+    String email = normalizeEmail(request.getEmail());
+    log.info("Registrando usuario: {}", email);
 
-    if (usuarioRepository.existsByEmail(request.getEmail())) {
-      throw new EmailYaRegistradoException(request.getEmail());
+    if (usuarioRepository.existsByEmail(email)) {
+      throw new EmailYaRegistradoException(email);
     }
 
+    boolean isAdminCaller = authentication != null
+            && authentication.isAuthenticated()
+            && authentication.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+
+    String rolAsignado = (isAdminCaller && request.getRol() != null && !request.getRol().isBlank())
+            ? request.getRol()
+            : "VENDOR";
+
     Usuario usuario = new Usuario();
-    usuario.setNombre(request.getNombre());
-    usuario.setEmail(request.getEmail());
-    usuario.setPassword(passwordEncoder.encode(
-            request.getPassword()));
-    usuario.setRol(request.getRol() != null ?
-            request.getRol() : "VENDEDOR");
+    usuario.setNombre(request.getNombre().trim());
+    usuario.setEmail(email);
+    usuario.setPassword(passwordEncoder.encode(request.getPassword()));
+    usuario.setRol(rolAsignado);
     usuario.setActivo(true);
     usuario.setCreatedAt(LocalDateTime.now());
 
     Usuario creado = usuarioRepository.save(usuario);
 
-    UserDetails userDetails = userDetailsService
-            .loadUserByUsername(creado.getEmail());
+    UserDetails userDetails = User.withUsername(creado.getEmail())
+            .password(creado.getPassword())
+            .authorities("ROLE_" + creado.getRol())
+            .build();
 
-    String token = jwtService.generateToken(
-            userDetails, creado.getRol());
-
-    log.info("Usuario Registrado {}", creado.getEmail());
+    String token = jwtService.generateToken(userDetails, creado.getRol());
+    log.info("Usuario registrado: {} con rol {}", creado.getEmail(), creado.getRol());
 
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(new AuthResponse(
@@ -110,62 +119,80 @@ public class AuthController {
                     creado.getEmail(),
                     creado.getNombre(),
                     creado.getRol(),
-                    86400000L));
+                    jwtService.getExpiration()));
   }
 
-  // GET: /api/auth/users
+  // GET: /api/auth/users (solo ADMIN)
   @GetMapping("/users")
   public ResponseEntity<List<Map<String, String>>> getLoginUsers() {
-    // Pedimos todos los usuarios a la base de datos
-    List<Usuario> usuarios = usuarioRepository.findAll();
+    List<Usuario> usuarios = usuarioRepository.findAllActivos();
 
-    // Mapeamos solo la información segura (sin el password/PIN)
     List<Map<String, String>> response = usuarios.stream()
-            .filter(Usuario::isActivo) // Solo mostramos los activos
-            .map(u -> Map.of(
-                    "id", u.getId() != null ? u.getId().toString() : "",
-                    "nombre", u.getNombre(),
-                    "email", u.getEmail(),
-                    "rol", u.getRol()
-            ))
-            .collect(Collectors.toList());
+            .map(u -> {
+              Map<String, String> item = new LinkedHashMap<>();
+              item.put("id", u.getId() != null ? u.getId().toString() : "");
+              item.put("nombre", u.getNombre() != null ? u.getNombre() : "");
+              item.put("email", u.getEmail() != null ? u.getEmail() : "");
+              item.put("rol", u.getRol() != null ? u.getRol() : "");
+              return item;
+            })
+            .toList();
 
     return ResponseEntity.ok(response);
   }
 
-  // PUT: /api/auth/users/{id}
+  // PUT: /api/auth/users/{id} (solo ADMIN)
   @PutMapping("/users/{id}")
+  @Transactional
   public ResponseEntity<Map<String, String>> updateUser(
           @PathVariable UUID id,
-          @RequestBody Map<String, String> request) {
-      
-      Usuario usuario = usuarioRepository.findById(id)
-        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-      
-      if (request.containsKey("nombre")) usuario.setNombre(request.get("nombre"));
-      if (request.containsKey("email")) {
-        // Simple validación de que si el email cambia, no esté en uso.
-        if (!usuario.getEmail().equals(request.get("email")) && usuarioRepository.existsByEmail(request.get("email"))) {
-            throw new EmailYaRegistradoException(request.get("email"));
-        }
-        usuario.setEmail(request.get("email"));
-      }
-      if (request.containsKey("rol")) usuario.setRol(request.get("rol"));
-      if (request.containsKey("password") && !request.get("password").isEmpty()) {
-          usuario.setPassword(passwordEncoder.encode(request.get("password")));
-      }
+          @Valid @RequestBody UpdateUserRequest request) {
 
-      usuarioRepository.save(usuario);
-      return ResponseEntity.ok(Map.of("message", "Usuario actualizado correctamente"));
+    Usuario usuario = usuarioRepository.findById(id)
+            .orElseThrow(() -> new UsuarioNotFoundException(id.toString()));
+
+    if (request.nombre() != null && !request.nombre().isBlank()) {
+      usuario.setNombre(request.nombre().trim());
+    }
+    if (request.email() != null && !request.email().isBlank()) {
+      String nuevoEmail = normalizeEmail(request.email());
+      if (!nuevoEmail.equalsIgnoreCase(usuario.getEmail())
+              && usuarioRepository.existsByEmail(nuevoEmail)) {
+        throw new EmailYaRegistradoException(nuevoEmail);
+      }
+      usuario.setEmail(nuevoEmail);
+    }
+    if (request.rol() != null && !request.rol().isBlank()) {
+      usuario.setRol(request.rol());
+    }
+    if (request.password() != null && !request.password().isBlank()) {
+      usuario.setPassword(passwordEncoder.encode(request.password()));
+    }
+
+    usuarioRepository.save(usuario);
+    return ResponseEntity.ok(Map.of("message", "Usuario actualizado correctamente"));
   }
 
-  // DELETE: /api/auth/users/{id}
+  // DELETE: /api/auth/users/{id} (solo ADMIN)
   @DeleteMapping("/users/{id}")
-  public ResponseEntity<Map<String, String>> deleteUser(@PathVariable UUID id) {
-      Usuario usuario = usuarioRepository.findById(id)
-        .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-      usuario.setActivo(false); // Soft Delete para no romper Foreign Keys
-      usuarioRepository.save(usuario);
-      return ResponseEntity.ok(Map.of("message", "Usuario inhabilitado con éxito"));
+  @Transactional
+  public ResponseEntity<Map<String, String>> deleteUser(
+          @PathVariable UUID id,
+          @AuthenticationPrincipal UserDetails userDetails) {
+
+    Usuario usuario = usuarioRepository.findById(id)
+            .orElseThrow(() -> new UsuarioNotFoundException(id.toString()));
+
+    if (userDetails != null && userDetails.getUsername().equalsIgnoreCase(usuario.getEmail())) {
+      throw new IllegalStateException("No puedes inhabilitar tu propia cuenta");
+    }
+
+    usuario.setActivo(false);
+    usuarioRepository.save(usuario);
+    return ResponseEntity.ok(Map.of("message", "Usuario inhabilitado con exito"));
+  }
+
+  private String normalizeEmail(String email) {
+    return email != null ? email.trim().toLowerCase(Locale.ROOT) : "";
   }
 }

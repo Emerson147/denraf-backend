@@ -1,28 +1,36 @@
 package com.emersondev.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.AuthenticationProvider;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Arrays;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 @Configuration
 @EnableWebSecurity
@@ -31,86 +39,87 @@ import java.util.Arrays;
 public class SecurityConfig {
 
   private final JwtAuthenticationFilter jwtAuthFilter;
-  private final UserDetailsService userDetailsService;
+  private final ObjectMapper objectMapper;
+
+  @Value("${app.cors.allowed-origins:http://localhost:4200,https://tiendas-denraf.vercel.app}")
+  private List<String> allowedOrigins;
+
+  @Value("${app.swagger.public:false}")
+  private boolean swaggerPublic;
 
   @Bean
-  public SecurityFilterChain securityFilterChain(
-          HttpSecurity http) throws Exception {
+  public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
     http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
-            .authorizeHttpRequests(auth -> auth
+            .exceptionHandling(ex -> ex
+                    .authenticationEntryPoint(authenticationEntryPoint())
+                    .accessDeniedHandler(accessDeniedHandler()))
+            .authorizeHttpRequests(auth -> {
+              // Publico: solo login y registro (registro restringe rol en el controlador)
+              auth.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register")
+                      .permitAll();
 
-                    // Público — login y registro
-                    .requestMatchers("/api/auth/**").permitAll()
+              // Gestion de usuarios: exclusivamente ADMIN
+              auth.requestMatchers("/api/auth/users", "/api/auth/users/**")
+                      .hasRole("ADMIN");
 
-                    // Swagger — público para desarrollo
-                    .requestMatchers(
-                            "/swagger-ui/**",
-                            "/v3/api-docs/**",
-                            "/swagger-ui.html").permitAll()
+              // Swagger / OpenAPI: solo publico cuando se habilita por entorno
+              if (swaggerPublic) {
+                auth.requestMatchers(
+                        "/swagger-ui/**",
+                        "/v3/api-docs/**",
+                        "/swagger-ui.html").permitAll();
+              } else {
+                auth.requestMatchers(
+                        "/swagger-ui/**",
+                        "/v3/api-docs/**",
+                        "/swagger-ui.html").hasRole("ADMIN");
+              }
 
-                    // Solo ADMIN puede crear/editar/eliminar productos
-                    .requestMatchers(HttpMethod.POST,
-                            "/api/productos/**")
-                    .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.PUT,
-                            "/api/productos/**")
-                    .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.DELETE,
-                            "/api/productos/**")
-                    .hasRole("ADMIN")
+              // Configuracion global: lectura para POS, modificacion solo ADMIN
+              auth.requestMatchers(HttpMethod.GET, "/api/settings", "/api/settings/**")
+                      .hasAnyRole("ADMIN", "VENDOR");
+              auth.requestMatchers("/api/settings", "/api/settings/**")
+                      .hasRole("ADMIN");
 
-                    // ADMIN y VENDOR pueden ver productos
-                    .requestMatchers(HttpMethod.GET,
-                            "/api/productos/**")
-                    .hasAnyRole("ADMIN", "VENDOR")
+              // Solo ADMIN puede crear/editar/eliminar productos
+              auth.requestMatchers(HttpMethod.POST, "/api/productos/**").hasRole("ADMIN");
+              auth.requestMatchers(HttpMethod.PUT, "/api/productos/**").hasRole("ADMIN");
+              auth.requestMatchers(HttpMethod.DELETE, "/api/productos/**").hasRole("ADMIN");
 
-                    // Solo ADMIN ve dashboard y liquidación
-                    .requestMatchers("/api/dashboard/**")
-                    .hasRole("ADMIN")
-                    .requestMatchers("/api/liquidacion/**")
-                    .hasRole("ADMIN")
+              // ADMIN y VENDOR pueden ver productos
+              auth.requestMatchers(HttpMethod.GET, "/api/productos/**")
+                      .hasAnyRole("ADMIN", "VENDOR");
 
-                    // ADMIN y VENDOR pueden registrar ventas
-                    .requestMatchers("/api/ventas/**")
-                    .hasAnyRole("ADMIN", "VENDOR")
+              // Solo ADMIN ve dashboard y liquidacion
+              auth.requestMatchers("/api/dashboard/**").hasRole("ADMIN");
+              auth.requestMatchers("/api/liquidacion/**").hasRole("ADMIN");
 
-                    // ADMIN, VENDOR pueden gestionar clientes
-                    .requestMatchers("/api/clientes/**")
-                    .hasAnyRole("ADMIN", "VENDOR")
+              // ADMIN y VENDOR operan ventas y clientes
+              auth.requestMatchers("/api/ventas/**").hasAnyRole("ADMIN", "VENDOR");
+              auth.requestMatchers("/api/clientes/**").hasAnyRole("ADMIN", "VENDOR");
 
-                    // ADMIN puede registrar movimientos
-                    .requestMatchers(HttpMethod.POST,
-                            "/api/movimientos/**")
-                    .hasRole("ADMIN")
+              // Movimientos: registro solo ADMIN, consulta ADMIN y VENDOR
+              auth.requestMatchers(HttpMethod.POST, "/api/movimientos/**").hasRole("ADMIN");
+              auth.requestMatchers(HttpMethod.GET, "/api/movimientos/**")
+                      .hasAnyRole("ADMIN", "VENDOR");
 
-                    // ADMIN, VENDOR pueden ver movimientos
-                    .requestMatchers(HttpMethod.GET,
-                            "/api/movimientos/**")
-                    .hasAnyRole("ADMIN", "VENDOR")
+              // Gastos y reportes: solo ADMIN
+              auth.requestMatchers("/api/gastos/**").hasRole("ADMIN");
+              auth.requestMatchers("/api/reportes/**").hasRole("ADMIN");
 
-                    .requestMatchers("/api/gastos/**")
-                    .hasRole("ADMIN")
+              // Gamification: rutas /admin/** primero para exigir ADMIN
+              auth.requestMatchers("/api/gamification/admin/**").hasRole("ADMIN");
+              auth.requestMatchers("/api/gamification/**").hasAnyRole("ADMIN", "VENDOR");
 
-                    .requestMatchers("/api/gamification/**")
-                    .hasAnyRole("ADMIN", "VENDOR")
-
-                    .requestMatchers("/api/reportes/**")
-                    .hasRole("ADMIN")
-
-                    // Cualquier otra ruta requiere autenticación
-                    .anyRequest().authenticated())
-
+              // Cualquier otra ruta requiere autenticacion
+              auth.anyRequest().authenticated();
+            })
             .sessionManagement(session -> session
-                    .sessionCreationPolicy(
-                            SessionCreationPolicy.STATELESS))
-
-            .authenticationProvider(authenticationProvider())
-
-            .addFilterBefore(jwtAuthFilter,
-                    UsernamePasswordAuthenticationFilter.class);
+                    .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
     return http.build();
   }
@@ -118,24 +127,43 @@ public class SecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
-    // Permite tu Angular local y tu posible IP remota
-    configuration.setAllowedOrigins(Arrays.asList("http://localhost:4200", "https://tiendas-denraf.vercel.app"));
-    configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
-    configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "Accept"));
+    configuration.setAllowedOrigins(allowedOrigins);
+    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
+    configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+    configuration.setExposedHeaders(List.of("Content-Disposition"));
+    configuration.setMaxAge(3600L);
 
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", configuration);
     return source;
   }
 
+  @Bean
+  public AuthenticationEntryPoint authenticationEntryPoint() {
+    return (request, response, authException) ->
+            writeJsonError(response, HttpStatus.UNAUTHORIZED, "No autenticado o token invalido");
+  }
 
   @Bean
-  public AuthenticationProvider authenticationProvider() {
-    DaoAuthenticationProvider provider =
-            new DaoAuthenticationProvider();
-    provider.setUserDetailsService(userDetailsService);
-    provider.setPasswordEncoder(passwordEncoder());
-    return provider;
+  public AccessDeniedHandler accessDeniedHandler() {
+    return (request, response, accessDeniedException) ->
+            writeJsonError(response, HttpStatus.FORBIDDEN,
+                    "No tienes permisos para realizar esta accion");
+  }
+
+  private void writeJsonError(
+          HttpServletResponse response,
+          HttpStatus status,
+          String message) throws IOException {
+    response.setStatus(status.value());
+    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+    response.setCharacterEncoding("UTF-8");
+
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("status", status.value());
+    body.put("message", message);
+    body.put("timestamp", Instant.now().toString());
+    objectMapper.writeValue(response.getOutputStream(), body);
   }
 
   @Bean

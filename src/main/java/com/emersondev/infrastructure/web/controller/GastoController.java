@@ -3,7 +3,10 @@ package com.emersondev.infrastructure.web.controller;
 import com.emersondev.application.usecase.gasto.EliminarGastoUseCase;
 import com.emersondev.application.usecase.gasto.ObtenerGastosUseCase;
 import com.emersondev.application.usecase.gasto.RegistrarGastoUseCase;
+import com.emersondev.domain.exception.UsuarioNotFoundException;
 import com.emersondev.domain.model.Gasto;
+import com.emersondev.domain.model.Usuario;
+import com.emersondev.domain.repository.UsuarioRepository;
 import com.emersondev.infrastructure.web.dto.request.GastoRequest;
 import com.emersondev.infrastructure.web.dto.response.GastoResponse;
 import jakarta.validation.Valid;
@@ -29,6 +32,7 @@ public class GastoController {
   private final RegistrarGastoUseCase registrarGastoUseCase;
   private final ObtenerGastosUseCase obtenerGastosUseCase;
   private final EliminarGastoUseCase eliminarGastoUseCase;
+  private final UsuarioRepository usuarioRepository;
 
   // POST /api/gastos
   @PostMapping
@@ -38,11 +42,14 @@ public class GastoController {
 
     Gasto gasto = toDomain(request);
 
-    //Extraer usuario del token JWT
-    // userDetails.getUsername() -> devuelve el email
-    log.info("Gasto registrado por: {}", userDetails.getUsername());
+    if (userDetails != null) {
+      Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
+              .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
+      gasto.setUserId(usuario.getId());
+      log.info("Gasto registrado por: {}", usuario.getEmail());
+    }
 
-    Gasto registrado =  registrarGastoUseCase.ejecutar(gasto);
+    Gasto registrado = registrarGastoUseCase.ejecutar(gasto);
     return ResponseEntity.status(HttpStatus.CREATED)
             .body(toResponse(registrado));
   }
@@ -61,11 +68,9 @@ public class GastoController {
     List<Gasto> gastos;
 
     if (category != null) {
-      gastos = obtenerGastosUseCase
-              .obtenerPorCategoria(category);
+      gastos = obtenerGastosUseCase.obtenerPorCategoria(category);
     } else if (desde != null && hasta != null) {
-      gastos = obtenerGastosUseCase
-              .obtenerPorFecha(desde, hasta);
+      gastos = obtenerGastosUseCase.obtenerPorFecha(desde, hasta);
     } else {
       gastos = obtenerGastosUseCase.obtenerTodos();
     }
@@ -76,8 +81,7 @@ public class GastoController {
 
   // GET /api/gastos/{id}
   @GetMapping("/{id}")
-  public ResponseEntity<GastoResponse> obtenerPorId(
-          @PathVariable UUID id) {
+  public ResponseEntity<GastoResponse> obtenerPorId(@PathVariable UUID id) {
     return ResponseEntity.ok(
             toResponse(obtenerGastosUseCase.obtenerPorId(id)));
   }
@@ -95,7 +99,6 @@ public class GastoController {
     gasto.setAmount(request.getAmount());
     gasto.setCategory(request.getCategory());
     gasto.setReceipt(request.getReceipt());
-    gasto.setUserId(request.getUserId());
     return gasto;
   }
 

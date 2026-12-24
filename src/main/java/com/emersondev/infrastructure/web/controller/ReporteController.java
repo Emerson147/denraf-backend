@@ -4,20 +4,24 @@ import com.emersondev.application.usecase.reportes.ExportarReporteUseCase;
 import com.emersondev.application.usecase.reportes.ObtenerReporteUseCase;
 import com.emersondev.domain.model.ReporteVentas;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Set;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/reportes")
 @RequiredArgsConstructor
 public class ReporteController {
+
+  private static final Set<String> PERIODOS_VALIDOS = Set.of("hoy", "semana", "mes", "anio");
 
   private final ObtenerReporteUseCase obtenerReporteUseCase;
   private final ExportarReporteUseCase exportarReporteUseCase;
@@ -33,11 +37,11 @@ public class ReporteController {
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           LocalDateTime hasta) {
 
-    LocalDateTime[] rango = calcularRango(
-            periodo, desde, hasta);
+    String periodoSeguro = normalizarPeriodo(periodo);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, desde, hasta);
 
     ReporteVentas reporte = obtenerReporteUseCase
-            .ejecutar(rango[0], rango[1], periodo);
+            .ejecutar(rango[0], rango[1], periodoSeguro);
 
     return ResponseEntity.ok(reporte);
   }
@@ -45,21 +49,18 @@ public class ReporteController {
   // GET /api/reportes/exportar/excel
   @GetMapping("/exportar/excel")
   public ResponseEntity<byte[]> exportarExcel(
-          @RequestParam(defaultValue = "semana")
-          String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
 
-    LocalDateTime[] rango = calcularRango(
-            periodo, null, null);
+    String periodoSeguro = normalizarPeriodo(periodo);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
     ReporteVentas reporte = obtenerReporteUseCase
-            .ejecutar(rango[0], rango[1], periodo);
+            .ejecutar(rango[0], rango[1], periodoSeguro);
 
-    byte[] excel = exportarReporteUseCase
-            .exportarExcel(reporte);
+    byte[] excel = exportarReporteUseCase.exportarExcel(reporte);
 
     return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                    "attachment; filename=reporte-denraf-"
-                            + periodo + ".xlsx")
+                    attachmentHeader("reporte-denraf-" + periodoSeguro + ".xlsx"))
             .contentType(MediaType.parseMediaType(
                     "application/vnd.openxmlformats-" +
                             "officedocument.spreadsheetml.sheet"))
@@ -69,21 +70,18 @@ public class ReporteController {
   // GET /api/reportes/exportar/pdf
   @GetMapping("/exportar/pdf")
   public ResponseEntity<byte[]> exportarPDF(
-          @RequestParam(defaultValue = "semana")
-          String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
 
-    LocalDateTime[] rango = calcularRango(
-            periodo, null, null);
+    String periodoSeguro = normalizarPeriodo(periodo);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
     ReporteVentas reporte = obtenerReporteUseCase
-            .ejecutar(rango[0], rango[1], periodo);
+            .ejecutar(rango[0], rango[1], periodoSeguro);
 
-    byte[] pdf = exportarReporteUseCase
-            .exportarPDF(reporte);
+    byte[] pdf = exportarReporteUseCase.exportarPDF(reporte);
 
     return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                    "attachment; filename=reporte-denraf-"
-                            + periodo + ".pdf")
+                    attachmentHeader("reporte-denraf-" + periodoSeguro + ".pdf"))
             .contentType(MediaType.APPLICATION_PDF)
             .body(pdf);
   }
@@ -91,27 +89,37 @@ public class ReporteController {
   // GET /api/reportes/exportar/csv
   @GetMapping("/exportar/csv")
   public ResponseEntity<byte[]> exportarCSV(
-          @RequestParam(defaultValue = "semana")
-          String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
 
-    LocalDateTime[] rango = calcularRango(
-            periodo, null, null);
+    String periodoSeguro = normalizarPeriodo(periodo);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
     ReporteVentas reporte = obtenerReporteUseCase
-            .ejecutar(rango[0], rango[1], periodo);
+            .ejecutar(rango[0], rango[1], periodoSeguro);
 
-    byte[] csv = exportarReporteUseCase
-            .exportarCSV(reporte);
+    byte[] csv = exportarReporteUseCase.exportarCSV(reporte);
 
     return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION,
-                    "attachment; filename=reporte-denraf-"
-                            + periodo + ".csv")
-            .contentType(MediaType.parseMediaType(
-                    "text/csv; charset=UTF-8"))
+                    attachmentHeader("reporte-denraf-" + periodoSeguro + ".csv"))
+            .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
             .body(csv);
   }
 
-  // Helper — calcular rango de fechas
+  private String normalizarPeriodo(String periodo) {
+    if (periodo == null) {
+      return "semana";
+    }
+    String limpio = periodo.trim().toLowerCase(Locale.ROOT);
+    return PERIODOS_VALIDOS.contains(limpio) ? limpio : "semana";
+  }
+
+  private String attachmentHeader(String filename) {
+    return ContentDisposition.attachment()
+            .filename(filename, StandardCharsets.UTF_8)
+            .build()
+            .toString();
+  }
+
   private LocalDateTime[] calcularRango(
           String periodo,
           LocalDateTime desde,
@@ -125,18 +133,15 @@ public class ReporteController {
 
     return switch (periodo) {
       case "hoy" -> new LocalDateTime[]{
-              ahora.withHour(0).withMinute(0)
-                      .withSecond(0),
+              ahora.toLocalDate().atStartOfDay(),
               ahora};
       case "mes" -> new LocalDateTime[]{
-              ahora.withDayOfMonth(1).withHour(0)
-                      .withMinute(0).withSecond(0),
+              ahora.withDayOfMonth(1).toLocalDate().atStartOfDay(),
               ahora};
       case "anio" -> new LocalDateTime[]{
-              ahora.withDayOfYear(1).withHour(0)
-                      .withMinute(0).withSecond(0),
+              ahora.withDayOfYear(1).toLocalDate().atStartOfDay(),
               ahora};
-      default -> new LocalDateTime[]{ // semana
+      default -> new LocalDateTime[]{
               ahora.minusWeeks(1),
               ahora};
     };

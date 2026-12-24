@@ -3,10 +3,16 @@ package com.emersondev.application.usecase;
 import com.emersondev.application.usecase.venta.RegistrarVentaUseCase;
 import com.emersondev.domain.exception.ProductoNotFoundException;
 import com.emersondev.domain.exception.StockInsuficienteException;
-import com.emersondev.domain.model.*;
+import com.emersondev.domain.model.Cliente;
+import com.emersondev.domain.model.Producto;
+import com.emersondev.domain.model.Variante;
+import com.emersondev.domain.model.Venta;
+import com.emersondev.domain.model.VentaItem;
+import com.emersondev.domain.repository.ClienteRepository;
 import com.emersondev.domain.repository.ProductoRepository;
-import com.emersondev.domain.repository.VentaRepository;
 import com.emersondev.domain.repository.VarianteRepository;
+import com.emersondev.domain.repository.VentaRepository;
+import com.emersondev.domain.service.GamificationDomainService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,9 +26,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("RegistrarVentaUseCase — Flujo de ventas")
@@ -36,6 +47,12 @@ class RegistrarVentaUseCaseTest {
 
   @Mock
   private VarianteRepository varianteRepository;
+
+  @Mock
+  private ClienteRepository clienteRepository;
+
+  @Mock
+  private GamificationDomainService gamificationDomainService;
 
   @InjectMocks
   private RegistrarVentaUseCase registrarVentaUseCase;
@@ -67,14 +84,9 @@ class RegistrarVentaUseCaseTest {
     variante.setStock(2);
   }
 
-  // =============================================
-  // TESTS DE FLUJO EXITOSO
-  // =============================================
-
   @Test
-  @DisplayName("Venta exitosa con variante → descuenta stock de variante")
-  void ventaConVariante_debeDescontarStockDeVariante() {
-    // Arrange
+  @DisplayName("Venta con variante descuenta stock de variante y producto")
+  void ventaConVariante_debeDescontarStockDeVarianteYProducto() {
     VentaItem item = new VentaItem();
     item.setProductId(productoId);
     item.setVarianteId(varianteId);
@@ -84,65 +96,62 @@ class RegistrarVentaUseCaseTest {
     venta.setItems(List.of(item));
     venta.setPaymentMethod("yape");
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(varianteId))
-            .thenReturn(Optional.of(variante));
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(varianteId)).thenReturn(Optional.of(variante));
     when(ventaRepository.countAll()).thenReturn(0L);
-    when(ventaRepository.save(any(Venta.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
-    when(varianteRepository.save(any(Variante.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(varianteRepository.save(any(Variante.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    // Act
     Venta resultado = registrarVentaUseCase.ejecutar(venta);
 
-    // Assert
-    assertThat(resultado.getStatus())
-            .isEqualTo("completed");
-    assertThat(resultado.getSaleNumber())
-            .startsWith("VENTA-");
+    assertThat(resultado.getStatus()).isEqualTo("completed");
+    assertThat(resultado.getSaleNumber()).isEqualTo("VENTA-0001");
+    assertThat(resultado.getCreatedAt()).isNotNull();
+    assertThat(resultado.getItems()).singleElement().satisfies(procesado -> {
+      assertThat(procesado.getProductName()).isEqualTo("Casaca Cordelina");
+      assertThat(procesado.getSize()).isEqualTo("M");
+      assertThat(procesado.getColor()).isEqualTo("Negro");
+      assertThat(procesado.getUnitPrice()).isEqualByComparingTo(new BigDecimal("110.00"));
+      assertThat(procesado.getSubtotal()).isEqualByComparingTo(new BigDecimal("110.00"));
+    });
+    assertThat(variante.getStock()).isEqualTo(1);
+    assertThat(producto.getStock()).isEqualTo(7);
 
-    // Verifica que se guardó la variante con stock descontado
-    verify(varianteRepository, times(1))
-            .save(any(Variante.class));
+    verify(varianteRepository).save(variante);
+    verify(productoRepository).save(producto);
+    verifyNoInteractions(clienteRepository, gamificationDomainService);
   }
 
   @Test
-  @DisplayName("Venta exitosa → número de venta generado correctamente")
-  void ventaExitosa_debeGenerarNumeroCorrecto() {
-    // Arrange
+  @DisplayName("Venta sin variante descuenta solo stock del producto")
+  void ventaSinVariante_debeDescontarSoloStockDeProducto() {
     VentaItem item = new VentaItem();
     item.setProductId(productoId);
-    item.setVarianteId(varianteId);
-    item.setQuantity(1);
+    item.setQuantity(3);
 
     Venta venta = new Venta();
     venta.setItems(List.of(item));
     venta.setPaymentMethod("efectivo");
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(varianteId))
-            .thenReturn(Optional.of(variante));
-    when(ventaRepository.countAll()).thenReturn(4L);
-    when(ventaRepository.save(any(Venta.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
-    when(varianteRepository.save(any(Variante.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(ventaRepository.countAll()).thenReturn(9L);
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    // Act
     Venta resultado = registrarVentaUseCase.ejecutar(venta);
 
-    // Assert — countAll=4 → VENTA-0005
-    assertThat(resultado.getSaleNumber())
-            .isEqualTo("VENTA-0005");
+    assertThat(resultado.getSaleNumber()).isEqualTo("VENTA-0010");
+    assertThat(resultado.getTotal()).isEqualByComparingTo(new BigDecimal("330.00"));
+    assertThat(producto.getStock()).isEqualTo(5);
+
+    verify(productoRepository).save(producto);
+    verifyNoInteractions(varianteRepository);
   }
 
   @Test
-  @DisplayName("Venta exitosa → total calculado correctamente")
-  void ventaExitosa_debeTotalCorrecto() {
-    // Arrange — quantity: 2, precio: 110 → total: 220
+  @DisplayName("Venta con descuento calcula total e IGV correctamente")
+  void ventaConDescuento_debeCalcularTotalEIgvCorrectamente() {
     VentaItem item = new VentaItem();
     item.setProductId(productoId);
     item.setVarianteId(varianteId);
@@ -150,54 +159,84 @@ class RegistrarVentaUseCaseTest {
 
     Venta venta = new Venta();
     venta.setItems(List.of(item));
+    venta.setDiscount(new BigDecimal("20.00"));
     venta.setPaymentMethod("tarjeta");
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(varianteId))
-            .thenReturn(Optional.of(variante));
-    when(ventaRepository.countAll()).thenReturn(0L);
-    when(ventaRepository.save(any(Venta.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
-    when(varianteRepository.save(any(Variante.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(varianteId)).thenReturn(Optional.of(variante));
+    when(ventaRepository.countAll()).thenReturn(4L);
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(varianteRepository.save(any(Variante.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    // Act
     Venta resultado = registrarVentaUseCase.ejecutar(venta);
 
-    // Assert — 110 * 2 = 220
-    assertThat(resultado.getTotal())
-            .isEqualByComparingTo(new BigDecimal("220.00"));
+    assertThat(resultado.getSaleNumber()).isEqualTo("VENTA-0005");
+    assertThat(resultado.getSubtotal()).isEqualByComparingTo(new BigDecimal("220.00"));
+    assertThat(resultado.getTotal()).isEqualByComparingTo(new BigDecimal("200.00"));
+    assertThat(resultado.getTax()).isEqualByComparingTo(new BigDecimal("30.51"));
+    assertThat(variante.getStock()).isEqualTo(0);
+    assertThat(producto.getStock()).isEqualTo(6);
   }
 
-  // =============================================
-  // TESTS DE TOLERANCIA A FALLOS
-  // =============================================
+  @Test
+  @DisplayName("Venta con vendedor y cliente notifica gamificacion y actualiza LTV")
+  void ventaConVendedorYCliente_debeNotificarGamificacionYActualizarLtv() {
+    UUID vendedorId = UUID.randomUUID();
+    UUID clienteId = UUID.randomUUID();
+
+    Cliente cliente = new Cliente();
+    cliente.setId(clienteId);
+    cliente.setName("Maria Perez");
+    cliente.setTotalPurchases(new BigDecimal("250.00"));
+    cliente.setTier("nuevo");
+
+    VentaItem item = new VentaItem();
+    item.setProductId(productoId);
+    item.setQuantity(1);
+
+    Venta venta = new Venta();
+    venta.setVendedorId(vendedorId);
+    venta.setCustomerId(clienteId);
+    venta.setItems(List.of(item));
+    venta.setPaymentMethod("yape");
+
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(ventaRepository.countAll()).thenReturn(0L);
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(clienteRepository.findById(clienteId)).thenReturn(Optional.of(cliente));
+    when(clienteRepository.save(any(Cliente.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Venta resultado = registrarVentaUseCase.ejecutar(venta);
+
+    verify(gamificationDomainService).verificarLogros(eq(vendedorId), eq(resultado));
+    verify(clienteRepository).save(cliente);
+    assertThat(cliente.getTotalPurchases()).isEqualByComparingTo(new BigDecimal("360.00"));
+    assertThat(cliente.getTier()).isEqualTo("silver");
+  }
 
   @Test
-  @DisplayName("Producto no existe → lanza ProductoNotFoundException")
+  @DisplayName("Producto inexistente lanza ProductoNotFoundException sin guardar venta")
   void productoNoExiste_debeLanzarExcepcion() {
-    // Arrange
     VentaItem item = new VentaItem();
-    item.setProductId(UUID.randomUUID()); // ID que no existe
+    item.setProductId(UUID.randomUUID());
     item.setQuantity(1);
 
     Venta venta = new Venta();
     venta.setItems(List.of(item));
 
-    when(productoRepository.findById(any()))
-            .thenReturn(Optional.empty());
+    when(productoRepository.findById(any())).thenReturn(Optional.empty());
 
-    // Act & Assert
-    assertThatThrownBy(() ->
-            registrarVentaUseCase.ejecutar(venta))
+    assertThatThrownBy(() -> registrarVentaUseCase.ejecutar(venta))
             .isInstanceOf(ProductoNotFoundException.class);
+
+    verify(ventaRepository, never()).save(any());
   }
 
   @Test
-  @DisplayName("Stock de variante insuficiente → lanza StockInsuficienteException")
+  @DisplayName("Stock de variante insuficiente lanza StockInsuficienteException")
   void stockVarianteInsuficiente_debeLanzarExcepcion() {
-    // Arrange — pedir 5 pero solo hay 2
     variante.setStock(2);
 
     VentaItem item = new VentaItem();
@@ -208,81 +247,82 @@ class RegistrarVentaUseCaseTest {
     Venta venta = new Venta();
     venta.setItems(List.of(item));
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(varianteId))
-            .thenReturn(Optional.of(variante));
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(varianteId)).thenReturn(Optional.of(variante));
 
-    // Act & Assert
-    assertThatThrownBy(() ->
-            registrarVentaUseCase.ejecutar(venta))
+    assertThatThrownBy(() -> registrarVentaUseCase.ejecutar(venta))
             .isInstanceOf(StockInsuficienteException.class);
+
+    verify(ventaRepository, never()).save(any());
   }
 
   @Test
-  @DisplayName("Stock exacto → venta exitosa sin error")
-  void stockExacto_debePermitirVenta() {
-    // Arrange — pedir exactamente el stock disponible
+  @DisplayName("Stock de producto insuficiente sin variante lanza StockInsuficienteException")
+  void stockProductoInsuficiente_debeLanzarExcepcion() {
+    producto.setStock(2);
+
+    VentaItem item = new VentaItem();
+    item.setProductId(productoId);
+    item.setQuantity(3);
+
+    Venta venta = new Venta();
+    venta.setItems(List.of(item));
+
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+
+    assertThatThrownBy(() -> registrarVentaUseCase.ejecutar(venta))
+            .isInstanceOf(StockInsuficienteException.class);
+
+    verify(ventaRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("Stock exacto permite la venta y deja stock de variante en cero")
+  void stockExacto_debePermitirVentaYDejarStockEnCero() {
     variante.setStock(2);
 
     VentaItem item = new VentaItem();
     item.setProductId(productoId);
     item.setVarianteId(varianteId);
-    item.setQuantity(2); // exactamente el stock
+    item.setQuantity(2);
 
     Venta venta = new Venta();
     venta.setItems(List.of(item));
     venta.setPaymentMethod("efectivo");
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(varianteId))
-            .thenReturn(Optional.of(variante));
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(varianteId)).thenReturn(Optional.of(variante));
     when(ventaRepository.countAll()).thenReturn(0L);
-    when(ventaRepository.save(any(Venta.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
-    when(varianteRepository.save(any(Variante.class)))
-            .thenAnswer(inv -> inv.getArgument(0));
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(varianteRepository.save(any(Variante.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    // Act & Assert — no debe lanzar excepción
-    assertThatCode(() ->
-            registrarVentaUseCase.ejecutar(venta))
-            .doesNotThrowAnyException();
+    Venta resultado = registrarVentaUseCase.ejecutar(venta);
+
+    assertThat(resultado.getStatus()).isEqualTo("completed");
+    assertThat(variante.getStock()).isEqualTo(0);
+    assertThat(producto.getStock()).isEqualTo(6);
+    verify(ventaRepository).save(any(Venta.class));
   }
 
   @Test
-  @DisplayName("Variante no encontrada → lanza RuntimeException")
+  @DisplayName("Variante inexistente lanza excepcion sin guardar venta")
   void varianteNoEncontrada_debeLanzarExcepcion() {
-    // Arrange
     VentaItem item = new VentaItem();
     item.setProductId(productoId);
-    item.setVarianteId(UUID.randomUUID()); // variante que no existe
+    item.setVarianteId(UUID.randomUUID());
     item.setQuantity(1);
 
     Venta venta = new Venta();
     venta.setItems(List.of(item));
 
-    when(productoRepository.findById(productoId))
-            .thenReturn(Optional.of(producto));
-    when(varianteRepository.findById(any()))
-            .thenReturn(Optional.empty());
+    when(productoRepository.findById(productoId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(any())).thenReturn(Optional.empty());
 
-    // Act & Assert
-    assertThatThrownBy(() ->
-            registrarVentaUseCase.ejecutar(venta))
-            .isInstanceOf(RuntimeException.class);
-  }
+    assertThatThrownBy(() -> registrarVentaUseCase.ejecutar(venta))
+            .isInstanceOf(RuntimeException.class)
+            .hasMessageContaining("Variante no encontrada");
 
-  @Test
-  @DisplayName("Cancelar venta → devuelve stock a la variante")
-  void cancelarVenta_debeDevolverStock() {
-    // Arrange — variante con stock 1 después de vender
-    variante.setStock(1);
-
-    // Act — descontar stock directamente
-    variante.descontarStock(1);
-
-    // Assert — stock llegó a 0
-    assertThat(variante.getStock()).isEqualTo(0);
+    verify(ventaRepository, never()).save(any());
   }
 }
