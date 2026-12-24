@@ -12,7 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -27,7 +30,7 @@ public class ObtenerProductosUseCase {
             ? productoRepository.findByCategoriaPaginado(categoria.trim(), pageable)
             : productoRepository.findAllPaginado(pageable);
 
-    cargarVariantes(page.getContent());
+    cargarVariantesEnLote(page.getContent());
     return page;
   }
 
@@ -41,19 +44,19 @@ public class ObtenerProductosUseCase {
 
   public List<Producto> obtenerPorCategoria(String category) {
     List<Producto> productos = productoRepository.findByCategory(category);
-    cargarVariantes(productos);
+    cargarVariantesEnLote(productos);
     return productos;
   }
 
   public List<Producto> obtenerActivos() {
     List<Producto> productos = productoRepository.findByStatus("active");
-    cargarVariantes(productos);
+    cargarVariantesEnLote(productos);
     return productos;
   }
 
   public List<Producto> obtenerConStockBajo() {
     List<Producto> productos = productoRepository.findByStockBajo();
-    cargarVariantes(productos);
+    cargarVariantesEnLote(productos);
     return productos;
   }
 
@@ -61,8 +64,27 @@ public class ObtenerProductosUseCase {
     return varianteRepository.findByProductId(productoId);
   }
 
-  private void cargarVariantes(List<Producto> productos) {
-    productos.forEach(p ->
-            p.setVariantes(varianteRepository.findByProductId(p.getId())));
+  private void cargarVariantesEnLote(List<Producto> productos) {
+    if (productos == null || productos.isEmpty()) {
+      return;
+    }
+
+    List<UUID> productIds = productos.stream()
+            .map(Producto::getId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+
+    if (productIds.isEmpty()) {
+      return;
+    }
+
+    Map<UUID, List<Variante>> variantesPorProducto = varianteRepository
+            .findByProductIds(productIds).stream()
+            .filter(v -> v.getProductId() != null)
+            .collect(Collectors.groupingBy(Variante::getProductId));
+
+    productos.forEach(p -> p.setVariantes(
+            variantesPorProducto.getOrDefault(p.getId(), List.of())));
   }
 }

@@ -2,8 +2,8 @@ package com.emersondev.domain.service;
 
 import com.emersondev.domain.model.LiquidacionProducto;
 import com.emersondev.domain.model.Producto;
-import com.emersondev.domain.model.Venta;
-import com.emersondev.domain.model.VentaItem;
+import com.emersondev.domain.model.ProductoVentaResumen;
+import com.emersondev.domain.model.ResumenLiquidacion;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,16 +14,28 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("LiquidacionService — Algoritmo de ferias")
+@DisplayName("LiquidacionService — Algoritmo de ferias y agregacion O(1)")
 class LiquidacionServiceTest {
+
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+  private static final Clock FIXED_CLOCK = Clock.fixed(
+          Instant.parse("2026-10-15T17:00:00Z"), // 2026-10-15 12:00 America/Lima (Jueves)
+          ZONA_PERU);
 
   @Mock
   private ProductoRepository productoRepository;
@@ -39,15 +51,8 @@ class LiquidacionServiceTest {
 
   @BeforeEach
   void setUp() {
-    liquidacionService = new LiquidacionService(
-            productoRepository,
-            ventaRepository,
-            List.of(
-                    new EstrategiaActivo(),
-                    new EstrategiaLento(),
-                    new EstrategiaCongelado()
-            )
-    );
+    liquidacionService = new LiquidacionService(productoRepository, ventaRepository, FIXED_CLOCK);
+    LocalDateTime ahora = LocalDateTime.now(FIXED_CLOCK);
 
     // 6 dias = 7 dias calendario inclusivos -> exactamente 2 ferias (< 4 -> ACTIVO)
     productoActivo = new Producto();
@@ -58,7 +63,7 @@ class LiquidacionServiceTest {
     productoActivo.setCost(new BigDecimal("90.00"));
     productoActivo.setStock(5);
     productoActivo.setStatus("active");
-    productoActivo.setCreatedAt(LocalDateTime.now().minusDays(6));
+    productoActivo.setCreatedAt(ahora.minusDays(6));
 
     // 20 dias = 21 dias calendario inclusivos -> exactamente 6 ferias (4..8 -> LENTO)
     productoLento = new Producto();
@@ -69,7 +74,7 @@ class LiquidacionServiceTest {
     productoLento.setCost(new BigDecimal("18.00"));
     productoLento.setStock(7);
     productoLento.setStatus("active");
-    productoLento.setCreatedAt(LocalDateTime.now().minusDays(20));
+    productoLento.setCreatedAt(ahora.minusDays(20));
 
     // 41 dias = 42 dias calendario inclusivos -> exactamente 12 ferias (> 8 -> CONGELADO)
     productoCongelado = new Producto();
@@ -80,24 +85,20 @@ class LiquidacionServiceTest {
     productoCongelado.setCost(new BigDecimal("60.00"));
     productoCongelado.setStock(3);
     productoCongelado.setStatus("active");
-    productoCongelado.setCreatedAt(LocalDateTime.now().minusDays(41));
+    productoCongelado.setCreatedAt(ahora.minusDays(41));
   }
 
   @Test
-  @DisplayName("calcularLiquidacion clasifica productos en ACTIVO, LENTO y CONGELADO y ordena por urgencia")
-  void calcularLiquidacion_debeClasificarYOrdenarPorFeriasSinVender() {
-    VentaItem itemReciente = new VentaItem();
-    itemReciente.setProductId(productoActivo.getId());
-    itemReciente.setQuantity(4);
-
-    Venta ventaReciente = new Venta();
-    ventaReciente.setStatus("completed");
-    ventaReciente.setCreatedAt(LocalDateTime.now().minusDays(6));
-    ventaReciente.setItems(List.of(itemReciente));
+  @DisplayName("calcularLiquidacion clasifica productos usando 1 sola consulta agregada (sin findAll)")
+  void calcularLiquidacion_debeClasificarYOrdenarConUnaSolaConsultaAgregada() {
+    LocalDateTime ahora = LocalDateTime.now(FIXED_CLOCK);
+    ProductoVentaResumen resumenActivo = new ProductoVentaResumen(
+            productoActivo.getId(), ahora.minusDays(6), 4L);
 
     when(productoRepository.findByStatus("active"))
             .thenReturn(List.of(productoActivo, productoLento, productoCongelado));
-    when(ventaRepository.findAll()).thenReturn(List.of(ventaReciente));
+    when(ventaRepository.findResumenVentasPorProducto(any(LocalDateTime.class)))
+            .thenReturn(List.of(resumenActivo));
 
     List<LiquidacionProducto> resultado = liquidacionService.calcularLiquidacion();
 
@@ -115,6 +116,9 @@ class LiquidacionServiceTest {
     assertThat(resultado.get(2).getEstado()).isEqualTo("ACTIVO");
     assertThat(resultado.get(2).getFeriasSinVender()).isEqualTo(2);
     assertThat(resultado.get(2).getRotacionPorFeria()).isEqualTo(0.5);
+
+    verify(ventaRepository, times(1)).findResumenVentasPorProducto(any(LocalDateTime.class));
+    verify(ventaRepository, never()).findAll();
   }
 
   @Test
@@ -133,11 +137,10 @@ class LiquidacionServiceTest {
   }
 
   @Test
-  @DisplayName("calcularPrecios calcula descuentos, precio congelado y capital atrapado")
+  @DisplayName("calcularPrecios calcula descuentos, precio congelado, capital atrapado y tolera nulos")
   void calcularPrecios_debeCalcularDescuentosYCapitalCorrectamente() {
     LiquidacionProducto liq = new LiquidacionProducto();
     liq.setProducto(productoCongelado);
-
     liq.calcularPrecios();
 
     assertThat(liq.getPrecioConDescuento20()).isEqualByComparingTo(new BigDecimal("80.00"));
@@ -146,13 +149,17 @@ class LiquidacionServiceTest {
     assertThat(liq.getPrecioCongelado()).isEqualByComparingTo(new BigDecimal("66.00"));
     assertThat(liq.getCapitalCongelado()).isEqualByComparingTo(new BigDecimal("180.00"));
     assertThat(liq.getPotencialRecuperacion()).isEqualByComparingTo(new BigDecimal("60.00"));
+
+    LiquidacionProducto liqNulos = new LiquidacionProducto();
+    liqNulos.setProducto(new Producto());
+    liqNulos.calcularPrecios();
+    assertThat(liqNulos.getCapitalCongelado()).isEqualByComparingTo(BigDecimal.ZERO);
   }
 
   @Test
   @DisplayName("calcularResumen con lista vacia retorna todos los totales en cero")
   void resumenConListaVacia_debeRetornarCeros() {
-    LiquidacionService.ResumenLiquidacion resumen =
-            liquidacionService.calcularResumen(List.of());
+    ResumenLiquidacion resumen = liquidacionService.calcularResumen(List.of());
 
     assertThat(resumen.totalCapital()).isEqualByComparingTo(BigDecimal.ZERO);
     assertThat(resumen.capitalActivo()).isEqualByComparingTo(BigDecimal.ZERO);
@@ -168,11 +175,11 @@ class LiquidacionServiceTest {
   @Test
   @DisplayName("calcularResumen consolida capitales, conteos, meta de liberacion y ratio por estado")
   void calcularResumen_conEstadosMixtos_debeCalcularTotalesCorrectamente() {
-    LiquidacionProducto activo = crearLiquidacion(productoActivo, "ACTIVO");       // 90 * 5 = 450
-    LiquidacionProducto lento = crearLiquidacion(productoLento, "LENTO");          // 18 * 7 = 126
-    LiquidacionProducto congelado = crearLiquidacion(productoCongelado, "CONGELADO"); // 60 * 3 = 180
+    LiquidacionProducto activo = crearLiquidacion(productoActivo, "ACTIVO");           // 90 * 5 = 450
+    LiquidacionProducto lento = crearLiquidacion(productoLento, "LENTO");              // 18 * 7 = 126
+    LiquidacionProducto congelado = crearLiquidacion(productoCongelado, "CONGELADO");  // 60 * 3 = 180
 
-    LiquidacionService.ResumenLiquidacion resumen =
+    ResumenLiquidacion resumen =
             liquidacionService.calcularResumen(List.of(activo, lento, congelado));
 
     // Total = 450 + 126 + 180 = 756; ratio = (180 / 756) * 100 = 23.81%

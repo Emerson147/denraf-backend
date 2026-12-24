@@ -1,7 +1,7 @@
 package com.emersondev.infrastructure.web.mapper;
 
 import com.emersondev.domain.model.LiquidacionProducto;
-import com.emersondev.domain.service.LiquidacionService;
+import com.emersondev.domain.model.ResumenLiquidacion;
 import com.emersondev.infrastructure.web.dto.response.LiquidacionItemResponse;
 import com.emersondev.infrastructure.web.dto.response.LiquidacionResumenResponse;
 import org.springframework.stereotype.Component;
@@ -32,9 +32,7 @@ public class LiquidacionDtoMapper {
     return response;
   }
 
-  public LiquidacionResumenResponse toResumenResponse(
-          LiquidacionService.ResumenLiquidacion resumen) {
-
+  public LiquidacionResumenResponse toResumenResponse(ResumenLiquidacion resumen) {
     LiquidacionResumenResponse response = new LiquidacionResumenResponse();
     response.setTotalCapital(resumen.totalCapital());
     response.setCapitalActivo(resumen.capitalActivo());

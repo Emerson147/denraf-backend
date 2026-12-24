@@ -29,16 +29,19 @@ public class UserAchievement {
   private boolean unlocked;
   private LocalDateTime unlockedAt;
 
-  // Regla de negocio
   public boolean puedeDesbloquear() {
-    return !this.unlocked &&
-            this.progress != null &&
-            this.requirement != null &&
-            this.progress >= this.requirement;
+    return !this.unlocked
+            && this.progress != null
+            && this.requirement != null
+            && this.progress >= this.requirement;
   }
 
   public void desbloquear() {
+    desbloquear(LocalDateTime.now());
+  }
+
+  public void desbloquear(LocalDateTime momento) {
     this.unlocked = true;
-    this.unlockedAt = LocalDateTime.now();
+    this.unlockedAt = momento != null ? momento : LocalDateTime.now();
   }
 }

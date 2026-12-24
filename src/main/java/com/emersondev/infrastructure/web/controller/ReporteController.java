@@ -9,10 +9,14 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Locale;
 import java.util.Set;
 
@@ -21,6 +25,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ReporteController {
 
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
   private static final Set<String> PERIODOS_VALIDOS = Set.of("hoy", "semana", "mes", "anio");
 
   private final ObtenerReporteUseCase obtenerReporteUseCase;
@@ -49,7 +54,7 @@ public class ReporteController {
   // GET /api/reportes/exportar/excel
   @GetMapping("/exportar/excel")
   public ResponseEntity<byte[]> exportarExcel(
-          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
     LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
@@ -70,7 +75,7 @@ public class ReporteController {
   // GET /api/reportes/exportar/pdf
   @GetMapping("/exportar/pdf")
   public ResponseEntity<byte[]> exportarPDF(
-          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
     LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
@@ -89,7 +94,7 @@ public class ReporteController {
   // GET /api/reportes/exportar/csv
   @GetMapping("/exportar/csv")
   public ResponseEntity<byte[]> exportarCSV(
-          @RequestParam(defaultValue = "semana") String periodo) throws Exception {
+          @RequestParam(defaultValue = "semana") String periodo) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
     LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
@@ -129,7 +134,7 @@ public class ReporteController {
       return new LocalDateTime[]{desde, hasta};
     }
 
-    LocalDateTime ahora = LocalDateTime.now();
+    LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
 
     return switch (periodo) {
       case "hoy" -> new LocalDateTime[]{

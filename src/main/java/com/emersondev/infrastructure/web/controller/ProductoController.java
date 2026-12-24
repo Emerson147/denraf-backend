@@ -4,10 +4,7 @@ import com.emersondev.application.usecase.producto.ActualizarProductoUseCase;
 import com.emersondev.application.usecase.producto.CrearProductoUseCase;
 import com.emersondev.application.usecase.producto.EliminarProductoUseCase;
 import com.emersondev.application.usecase.producto.ObtenerProductosUseCase;
-import com.emersondev.domain.exception.ProductoNotFoundException;
 import com.emersondev.domain.model.Producto;
-import com.emersondev.domain.model.Variante;
-import com.emersondev.domain.repository.VarianteRepository;
 import com.emersondev.infrastructure.web.dto.request.ProductoRequest;
 import com.emersondev.infrastructure.web.dto.response.ProductoResponse;
 import com.emersondev.infrastructure.web.dto.response.VarianteResponse;
@@ -20,7 +17,15 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
@@ -34,7 +39,6 @@ public class ProductoController {
   private final ObtenerProductosUseCase obtenerProductosUseCase;
   private final ActualizarProductoUseCase actualizarProductoUseCase;
   private final EliminarProductoUseCase eliminarProductoUseCase;
-  private final VarianteRepository varianteRepository;
   private final ProductoDtoMapper mapper;
 
   // POST /api/productos
@@ -47,10 +51,7 @@ public class ProductoController {
             mapper.toVariantesDomain(request.getVariants()));
 
     return ResponseEntity.status(HttpStatus.CREATED)
-            .body(mapper.toResponse(
-                    obtenerProductosUseCase
-                            .obtenerPorId(creado.getId())
-            ));
+            .body(mapper.toResponse(creado));
   }
 
   // GET /api/productos
@@ -60,7 +61,7 @@ public class ProductoController {
           @RequestParam(defaultValue = "0") int page,
           @RequestParam(defaultValue = "10") int size,
           @RequestParam(defaultValue = "createdAt") String sortBy,
-          @RequestParam(defaultValue = "desc") String sortDir)  {
+          @RequestParam(defaultValue = "desc") String sortDir) {
 
     Pageable pageable = PageRequest.of(page, size, sortDir.equalsIgnoreCase("asc")
             ? Sort.by(sortBy).ascending()
@@ -70,15 +71,13 @@ public class ProductoController {
             obtenerProductosUseCase
                     .obtenerTodos(category, pageable)
                     .map(mapper::toResponse));
-
   }
 
   // GET /api/productos/{id}
   @GetMapping("/{id}")
   public ResponseEntity<ProductoResponse> obtenerPorId(@PathVariable UUID id) {
-
-   return ResponseEntity.ok(
-           mapper.toResponse(obtenerProductosUseCase.obtenerPorId(id)));
+    return ResponseEntity.ok(
+            mapper.toResponse(obtenerProductosUseCase.obtenerPorId(id)));
   }
 
   // GET /api/productos/{id}/variantes
@@ -86,8 +85,7 @@ public class ProductoController {
   public ResponseEntity<List<VarianteResponse>> obtenerVariantes(
           @PathVariable UUID id) {
     return ResponseEntity.ok(
-            obtenerProductosUseCase.obtenerVariantes(id)
-                    .stream()
+            obtenerProductosUseCase.obtenerVariantes(id).stream()
                     .map(mapper::toVarianteResponse)
                     .toList());
   }
@@ -96,8 +94,7 @@ public class ProductoController {
   @GetMapping("/stock-bajo")
   public ResponseEntity<List<ProductoResponse>> obtenerStockBajo() {
     return ResponseEntity.ok(
-            obtenerProductosUseCase.obtenerConStockBajo()
-                    .stream()
+            obtenerProductosUseCase.obtenerConStockBajo().stream()
                     .map(mapper::toResponse)
                     .toList());
   }
@@ -108,12 +105,12 @@ public class ProductoController {
           @PathVariable UUID id,
           @Valid @RequestBody ProductoRequest request) {
 
-   return ResponseEntity.ok(
-           mapper.toResponse(
-                   obtenerProductosUseCase.obtenerPorId(
-                           actualizarProductoUseCase
-                                   .ejecutar(id, mapper.toDomain(request), mapper.toVariantesDomain(request.getVariants()))
-                                           .getId())));
+    Producto actualizado = actualizarProductoUseCase.ejecutar(
+            id,
+            mapper.toDomain(request),
+            mapper.toVariantesDomain(request.getVariants()));
+
+    return ResponseEntity.ok(mapper.toResponse(actualizado));
   }
 
   // DELETE /api/productos/{id}

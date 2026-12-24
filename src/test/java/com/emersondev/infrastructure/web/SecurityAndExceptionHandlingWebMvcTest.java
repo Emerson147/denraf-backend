@@ -2,6 +2,7 @@ package com.emersondev.infrastructure.web;
 
 import com.emersondev.application.usecase.configuracion.ActualizarConfiguracionUseCase;
 import com.emersondev.application.usecase.configuracion.ObtenerConfiguracionUseCase;
+import com.emersondev.application.usecase.gamification.GestionarGamificacionUseCase;
 import com.emersondev.application.usecase.gasto.EliminarGastoUseCase;
 import com.emersondev.application.usecase.gasto.ObtenerGastosUseCase;
 import com.emersondev.application.usecase.gasto.RegistrarGastoUseCase;
@@ -18,11 +19,7 @@ import com.emersondev.domain.model.Goal;
 import com.emersondev.domain.model.ReporteVentas;
 import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.model.Venta;
-import com.emersondev.domain.repository.AchievementRepository;
-import com.emersondev.domain.repository.GoalRepository;
-import com.emersondev.domain.repository.UserStatsRepository;
 import com.emersondev.domain.repository.UsuarioRepository;
-import com.emersondev.domain.service.GamificationDomainService;
 import com.emersondev.infrastructure.web.controller.AuthController;
 import com.emersondev.infrastructure.web.controller.ConfiguracionController;
 import com.emersondev.infrastructure.web.controller.GamificationController;
@@ -108,16 +105,7 @@ class SecurityAndExceptionHandlingWebMvcTest {
   private ActualizarConfiguracionUseCase actualizarConfiguracionUseCase;
 
   @MockitoBean
-  private GamificationDomainService gamificationDomainService;
-
-  @MockitoBean
-  private AchievementRepository achievementRepository;
-
-  @MockitoBean
-  private UserStatsRepository userStatsRepository;
-
-  @MockitoBean
-  private GoalRepository goalRepository;
+  private GestionarGamificacionUseCase gestionarGamificacionUseCase;
 
   @MockitoBean
   private ObtenerReporteUseCase obtenerReporteUseCase;
@@ -362,8 +350,14 @@ class SecurityAndExceptionHandlingWebMvcTest {
   @DisplayName("POST /api/gamification/admin/goals valida DTO y responde 201 para ADMIN")
   void adminGoals_validatesAndCreatesForAdmin() throws Exception {
     UUID targetUserId = UUID.randomUUID();
-    when(usuarioRepository.existsById(targetUserId)).thenReturn(true);
-    when(goalRepository.save(any(Goal.class))).thenAnswer(inv -> inv.getArgument(0));
+    Goal creada = new Goal();
+    creada.setUserId(targetUserId);
+    creada.setMetric("sales_count");
+    creada.setTarget(15);
+    creada.setStatus("active");
+    when(gestionarGamificacionUseCase.asignarMetaComoAdmin(
+            eq(targetUserId), any(), any(), eq("sales_count"), eq(15)))
+            .thenReturn(creada);
 
     mockMvc.perform(post("/api/gamification/admin/goals")
                     .contentType(MediaType.APPLICATION_JSON)

@@ -2,6 +2,7 @@ package com.emersondev.application.usecase;
 
 import com.emersondev.application.usecase.producto.ActualizarProductoUseCase;
 import com.emersondev.application.usecase.producto.EliminarProductoUseCase;
+import com.emersondev.application.usecase.producto.ObtenerProductosUseCase;
 import com.emersondev.domain.model.Producto;
 import com.emersondev.domain.model.Variante;
 import com.emersondev.domain.repository.ProductoRepository;
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -26,7 +30,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +54,9 @@ class ProductoLifecycleUseCaseTest {
 
   @InjectMocks
   private EliminarProductoUseCase eliminarProductoUseCase;
+
+  @InjectMocks
+  private ObtenerProductosUseCase obtenerProductosUseCase;
 
   @Test
   @DisplayName("PUT sin campo variants (null) NO borra las variantes existentes ni desincroniza stock")
@@ -157,5 +166,42 @@ class ProductoLifecycleUseCaseTest {
     nuevaVariante.setSize("S");
     VarianteEntity vEntity = varianteMapper.toEntity(nuevaVariante);
     assertThat(vEntity.getVersion()).isNull();
+  }
+
+  @Test
+  @DisplayName("ObtenerProductosUseCase carga variantes en 1 sola consulta batch IN (sin N+1)")
+  void obtenerTodos_cargaVariantesEnUnaSolaConsultaBatch() {
+    UUID id1 = UUID.randomUUID();
+    UUID id2 = UUID.randomUUID();
+    UUID id3 = UUID.randomUUID();
+
+    Producto p1 = new Producto();
+    p1.setId(id1);
+    p1.setName("Polo 1");
+    Producto p2 = new Producto();
+    p2.setId(id2);
+    p2.setName("Polo 2");
+    Producto p3 = new Producto();
+    p3.setId(id3);
+    p3.setName("Accesorio sin variantes");
+
+    Variante v1 = new Variante(UUID.randomUUID(), id1, "M", "Negro", 4, "B1", 1L);
+    Variante v2 = new Variante(UUID.randomUUID(), id2, "L", "Blanco", 6, "B2", 1L);
+
+    PageRequest pageable = PageRequest.of(0, 10);
+    when(productoRepository.findAllPaginado(pageable))
+            .thenReturn(new PageImpl<>(List.of(p1, p2, p3), pageable, 3));
+    when(varianteRepository.findByProductIds(anyCollection()))
+            .thenReturn(List.of(v1, v2));
+
+    Page<Producto> resultado = obtenerProductosUseCase.obtenerTodos(null, pageable);
+
+    assertThat(resultado.getContent()).hasSize(3);
+    assertThat(resultado.getContent().get(0).getVariantes()).containsExactly(v1);
+    assertThat(resultado.getContent().get(1).getVariantes()).containsExactly(v2);
+    assertThat(resultado.getContent().get(2).getVariantes()).isEmpty();
+
+    verify(varianteRepository, times(1)).findByProductIds(anyCollection());
+    verify(varianteRepository, never()).findByProductId(any());
   }
 }

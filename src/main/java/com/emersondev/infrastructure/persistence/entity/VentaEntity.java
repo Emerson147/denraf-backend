@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -39,7 +40,8 @@ public class VentaEntity {
   @OneToMany(mappedBy = "venta",
           cascade = CascadeType.ALL,
           orphanRemoval = true,
-          fetch = FetchType.EAGER)
+          fetch = FetchType.LAZY)
+  @BatchSize(size = 50)
   private List<VentaItemEntity> items = new ArrayList<>();
 
   @Column(name = "subtotal", nullable = false, precision = 10, scale = 2)

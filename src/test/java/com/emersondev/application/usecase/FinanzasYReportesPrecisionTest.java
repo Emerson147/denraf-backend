@@ -27,6 +27,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -85,7 +88,8 @@ class FinanzasYReportesPrecisionTest {
     venta.setCreatedAt(LocalDateTime.now(ZONA_PERU).minusMinutes(5));
     venta.setItems(List.of(item));
 
-    when(ventaRepository.findByStatus("completed")).thenReturn(List.of(venta));
+    when(ventaRepository.findByStatusAndFecha(eq("completed"), any(), any())).thenReturn(List.of(venta));
+    when(ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10)).thenReturn(List.of(venta));
     when(productoRepository.findAll()).thenReturn(List.of(producto, productoSinCosto));
     when(productoRepository.findByStockBajo()).thenReturn(List.of());
     when(ventaRepository.findByFecha(any(), any())).thenReturn(List.of(venta));
@@ -96,12 +100,14 @@ class FinanzasYReportesPrecisionTest {
             assertThat(tp.ingresos()).isEqualByComparingTo(new BigDecimal("89.97")));
     // Ganancia bruta = (29.99 - 15.00)*3 = 44.97; menos descuento 4.97 = 40.00
     assertThat(dashboard.getGananciaNeta()).isEqualByComparingTo(new BigDecimal("40.00"));
+    verify(ventaRepository, never()).findByStatus("completed");
   }
 
   @Test
   @DisplayName("Dashboard sin ventas reporta 'Sin ventas' como mejor dia en lugar de 'Lunes'")
   void dashboardSinVentas_reportaSinVentas() {
-    when(ventaRepository.findByStatus("completed")).thenReturn(List.of());
+    when(ventaRepository.findByStatusAndFecha(eq("completed"), any(), any())).thenReturn(List.of());
+    when(ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10)).thenReturn(List.of());
     when(productoRepository.findAll()).thenReturn(List.of());
     when(productoRepository.findByStockBajo()).thenReturn(List.of());
     when(ventaRepository.findByFecha(any(), any())).thenReturn(List.of());

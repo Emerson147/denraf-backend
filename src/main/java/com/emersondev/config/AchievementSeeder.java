@@ -5,26 +5,23 @@ import com.emersondev.domain.repository.AchievementRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Slf4j
 @Component
+@Profile("!test")
 @RequiredArgsConstructor
 public class AchievementSeeder implements CommandLineRunner {
 
   private final AchievementRepository achievementRepository;
 
   @Override
+  @Transactional
   public void run(String... args) {
-    if (achievementRepository.findAll().isEmpty()) {
-      log.info("Inicializando logros predefinidos...");
-      seedAchievements();
-    }
-  }
-
-  private void seedAchievements() {
     List<Achievement> logros = List.of(
             build("ach-first-sale", "Primera Venta",
                     "Completa tu primera venta",
@@ -67,8 +64,17 @@ public class AchievementSeeder implements CommandLineRunner {
                     "wb_sunny", "special", "bronze", 1, 50)
     );
 
-    logros.forEach(achievementRepository::save);
-    log.info("{} logros inicializados.", logros.size());
+    int insertados = 0;
+    for (Achievement logro : logros) {
+      if (!achievementRepository.existsByKey(logro.getAchievementKey())) {
+        achievementRepository.save(logro);
+        insertados++;
+      }
+    }
+
+    if (insertados > 0) {
+      log.info("{} logros predefinidos inicializados.", insertados);
+    }
   }
 
   private Achievement build(

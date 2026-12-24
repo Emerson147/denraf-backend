@@ -52,17 +52,27 @@ public class ObtenerDashboardUseCase {
     LocalDateTime inicioPeriodoAnterior = inicioPeriodo.minus(
             duracionPeriodo.isZero() ? Duration.ofDays(1) : duracionPeriodo);
 
-    // Cargar una sola vez ventas completadas y catalogo de productos
-    List<Venta> todasLasVentas = ventaRepository.findByStatus("completed");
+    LocalDateTime inicio4SemanasAtras = ahora.with(DayOfWeek.MONDAY)
+            .toLocalDate().atStartOfDay().minusWeeks(4);
+    LocalDateTime fechaMinima = inicioPeriodoAnterior.isBefore(inicio4SemanasAtras)
+            ? inicioPeriodoAnterior
+            : inicio4SemanasAtras;
+    if (inicioDia.isBefore(fechaMinima)) {
+      fechaMinima = inicioDia;
+    }
+
+    // Cargar unicamente la ventana temporal acotada + top 10 actividad reciente
+    List<Venta> ventasRango = ventaRepository.findByStatusAndFecha("completed", fechaMinima, ahora);
+    List<Venta> actividadReciente = ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10);
     List<Producto> productos = productoRepository.findAll();
     Map<UUID, Producto> productosPorId = productos.stream()
             .filter(p -> p.getId() != null)
             .collect(Collectors.toMap(Producto::getId, Function.identity(), (a, b) -> a));
 
-    List<Venta> ventasHoy = filtrarPorRangoInclusivo(todasLasVentas, inicioDia, ahora);
-    List<Venta> ventasPeriodo = filtrarPorRangoInclusivo(todasLasVentas, inicioPeriodo, ahora);
+    List<Venta> ventasHoy = filtrarPorRangoInclusivo(ventasRango, inicioDia, ahora);
+    List<Venta> ventasPeriodo = filtrarPorRangoInclusivo(ventasRango, inicioPeriodo, ahora);
     List<Venta> ventasPeriodoAnterior = filtrarPorRangoSemiAbierto(
-            todasLasVentas, inicioPeriodoAnterior, inicioPeriodo);
+            ventasRango, inicioPeriodoAnterior, inicioPeriodo);
 
     Dashboard dashboard = new Dashboard();
 
@@ -125,10 +135,10 @@ public class ObtenerDashboardUseCase {
     }
 
     dashboard.setTopProductos(calcularTopProductos(ventasPeriodo, productosPorId, 5));
-    dashboard.setActividadReciente(obtenerActividadRecienteDesdeLista(todasLasVentas, 10));
+    dashboard.setActividadReciente(actividadReciente);
     dashboard.setProductosRentables(obtenerProductosRentables(ventasPeriodo, productosPorId, 5));
     dashboard.setProductosStockBajo(obtenerProductosStockBajo());
-    dashboard.setProyeccion(calcularProyeccion(todasLasVentas));
+    dashboard.setProyeccion(calcularProyeccion(ventasRango));
 
     // CONVERSION = completadas / total del periodo * 100
     List<Venta> todasEnPeriodo = ventaRepository.findByFecha(inicioPeriodo, ahora);
@@ -154,11 +164,10 @@ public class ObtenerDashboardUseCase {
   }
 
   public List<Venta> obtenerActividadReciente(int limite) {
-    return obtenerActividadRecienteDesdeLista(
-            ventaRepository.findByStatus("completed"), limite);
+    return ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", limite);
   }
 
-  public List<ProductoRentable> obtenerProductosRentables(
+  public List<Dashboard.ProductoRentable> obtenerProductosRentables(
           List<Venta> ventas, List<Producto> productos, int limite) {
     Map<UUID, Producto> productosPorId = productos.stream()
             .filter(p -> p.getId() != null)
@@ -166,7 +175,7 @@ public class ObtenerDashboardUseCase {
     return obtenerProductosRentables(ventas, productosPorId, limite);
   }
 
-  public ProyeccionSemana calcularProyeccion(List<Venta> todasLasVentas) {
+  public Dashboard.ProyeccionSemana calcularProyeccion(List<Venta> todasLasVentas) {
     LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
     LocalDateTime inicioSemanaActual = ahora.with(DayOfWeek.MONDAY).toLocalDate().atStartOfDay();
 
@@ -199,7 +208,7 @@ public class ObtenerDashboardUseCase {
             ? Math.round((double) totalVentasUltimas4 / semanasConVentas)
             : 0L;
 
-    return new ProyeccionSemana(proyeccion, ventasEstimadas, confianza);
+    return new Dashboard.ProyeccionSemana(proyeccion, ventasEstimadas, confianza);
   }
 
   private LocalDateTime calcularInicioPeriodo(LocalDateTime ahora, String periodo) {
@@ -364,7 +373,7 @@ public class ObtenerDashboardUseCase {
             .toList();
   }
 
-  private List<ProductoRentable> obtenerProductosRentables(
+  private List<Dashboard.ProductoRentable> obtenerProductosRentables(
           List<Venta> ventas,
           Map<UUID, Producto> productosPorId,
           int limite) {
@@ -400,7 +409,7 @@ public class ObtenerDashboardUseCase {
                       ? producto.getCategoria()
                       : "";
 
-              return new ProductoRentable(
+              return new Dashboard.ProductoRentable(
                       nombre,
                       categoria,
                       acc.unidades,
@@ -408,7 +417,7 @@ public class ObtenerDashboardUseCase {
                       margen,
                       gananciaGenerada);
             })
-            .sorted(Comparator.comparing(ProductoRentable::margen).reversed())
+            .sorted(Comparator.comparing(Dashboard.ProductoRentable::margen).reversed())
             .limit(limite)
             .toList();
   }
@@ -442,15 +451,6 @@ public class ObtenerDashboardUseCase {
     return stats;
   }
 
-  private List<Venta> obtenerActividadRecienteDesdeLista(List<Venta> ventas, int limite) {
-    return ventas.stream()
-            .sorted(Comparator.comparing(
-                    Venta::getCreatedAt,
-                    Comparator.nullsLast(Comparator.reverseOrder())))
-            .limit(limite)
-            .toList();
-  }
-
   private static final class ProductoAcumulado {
     final String nombreFallback;
     int unidades = 0;
@@ -460,20 +460,5 @@ public class ObtenerDashboardUseCase {
     ProductoAcumulado(String nombreFallback) {
       this.nombreFallback = nombreFallback;
     }
-  }
-
-  public record ProductoRentable(
-          String nombre,
-          String categoria,
-          Integer unidadesVendidas,
-          BigDecimal ingresos,
-          BigDecimal margen,
-          BigDecimal gananciaGenerada) {
-  }
-
-  public record ProyeccionSemana(
-          BigDecimal ingresosEstimados,
-          Long ventasEstimadas,
-          String confianza) {
   }
 }

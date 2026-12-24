@@ -1,7 +1,5 @@
 package com.emersondev.domain.model;
 
-import com.emersondev.application.usecase.dashboard.ObtenerDashboardUseCase.ProductoRentable;
-import com.emersondev.application.usecase.dashboard.ObtenerDashboardUseCase.ProyeccionSemana;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -24,7 +22,7 @@ public class Dashboard {
   private String mejorDiaSemana;
   private BigDecimal ingresosMejorDia;
 
-  // Análisis avanzado
+  // Analisis avanzado
   private BigDecimal margenRentabilidad;
   private BigDecimal roi;
   private BigDecimal ticketPromedio;
@@ -36,7 +34,7 @@ public class Dashboard {
   // Top productos
   private List<TopProducto> topProductos;
 
-  // Ventas por día de la semana
+  // Ventas por dia de la semana
   private Map<String, BigDecimal> ventasPorDia;
 
   private List<Venta> actividadReciente;
@@ -45,12 +43,28 @@ public class Dashboard {
   private ProyeccionSemana proyeccion;
   private BigDecimal conversion;
 
-  // Clase interna para top productos
   public record TopProducto(
           String nombre,
           String categoria,
           Integer unidadesVendidas,
           BigDecimal ingresos
-  ) {}
+  ) {
+  }
 
+  public record ProductoRentable(
+          String nombre,
+          String categoria,
+          Integer unidadesVendidas,
+          BigDecimal ingresos,
+          BigDecimal margen,
+          BigDecimal gananciaGenerada
+  ) {
+  }
+
+  public record ProyeccionSemana(
+          BigDecimal ingresosEstimados,
+          Long ventasEstimadas,
+          String confianza
+  ) {
+  }
 }

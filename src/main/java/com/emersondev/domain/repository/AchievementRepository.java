@@ -4,17 +4,24 @@ import com.emersondev.domain.model.Achievement;
 import com.emersondev.domain.model.UserAchievement;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface AchievementRepository {
   Achievement save(Achievement achievement);
+
   List<Achievement> findAll();
+
   Optional<Achievement> findByKey(String key);
 
   UserAchievement saveUserAchievement(UserAchievement ua);
+
   List<UserAchievement> findByUserId(UUID userId);
-  Optional<UserAchievement> findByUserIdAndKey(
-          UUID userId, String key);
+
+  Optional<UserAchievement> findByUserIdAndKey(UUID userId, String key);
+
+  Map<UUID, Long> countUnlockedByUser();
+
   boolean existsByKey(String key);
 }

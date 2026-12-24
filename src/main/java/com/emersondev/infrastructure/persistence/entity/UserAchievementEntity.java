@@ -21,7 +21,7 @@ public class UserAchievementEntity {
   @Column(name = "user_id", nullable = false)
   private UUID userId;
 
-  @ManyToOne(fetch = FetchType.EAGER)
+  @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "achievement_id", nullable = false)
   private AchievementEntity achievement;
 
