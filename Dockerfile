@@ -6,7 +6,7 @@ RUN mvn -B dependency:go-offline
 COPY src ./src
 RUN mvn -B clean package -DskipTests
 
-# Etapa 2 — Imagen de ejecucion endurecida (usuario no-root + flags JVM de contenedor)
+# Etapa 2 — Imagen de ejecucion endurecida (no-root + flags JVM para Cloud Run)
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 
@@ -16,11 +16,12 @@ COPY --from=build --chown=denraf:denraf /app/target/*.jar /app/app.jar
 
 USER denraf:denraf
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -Duser.timezone=America/Lima"
+ENV PORT=8080
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError -Duser.timezone=America/Lima"
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD nc -z localhost 8080 || exit 1
+  CMD sh -c 'nc -z localhost "${PORT:-8080}"' || exit 1
 
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
