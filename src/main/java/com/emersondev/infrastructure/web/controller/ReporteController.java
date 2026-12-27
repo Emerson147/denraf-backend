@@ -26,7 +26,7 @@ import java.util.Set;
 public class ReporteController {
 
   private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
-  private static final Set<String> PERIODOS_VALIDOS = Set.of("hoy", "semana", "mes", "anio");
+  private static final Set<String> PERIODOS_VALIDOS = Set.of("hoy", "semana", "mes", "anio", "custom");
 
   private final ObtenerReporteUseCase obtenerReporteUseCase;
   private final ExportarReporteUseCase exportarReporteUseCase;
@@ -54,10 +54,16 @@ public class ReporteController {
   // GET /api/reportes/exportar/excel
   @GetMapping("/exportar/excel")
   public ResponseEntity<byte[]> exportarExcel(
-          @RequestParam(defaultValue = "semana") String periodo) {
+          @RequestParam(defaultValue = "semana") String periodo,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime desde,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime hasta) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
-    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, desde, hasta);
     ReporteVentas reporte = obtenerReporteUseCase
             .ejecutar(rango[0], rango[1], periodoSeguro);
 
@@ -75,10 +81,16 @@ public class ReporteController {
   // GET /api/reportes/exportar/pdf
   @GetMapping("/exportar/pdf")
   public ResponseEntity<byte[]> exportarPDF(
-          @RequestParam(defaultValue = "semana") String periodo) {
+          @RequestParam(defaultValue = "semana") String periodo,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime desde,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime hasta) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
-    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, desde, hasta);
     ReporteVentas reporte = obtenerReporteUseCase
             .ejecutar(rango[0], rango[1], periodoSeguro);
 
@@ -94,10 +106,16 @@ public class ReporteController {
   // GET /api/reportes/exportar/csv
   @GetMapping("/exportar/csv")
   public ResponseEntity<byte[]> exportarCSV(
-          @RequestParam(defaultValue = "semana") String periodo) {
+          @RequestParam(defaultValue = "semana") String periodo,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime desde,
+          @RequestParam(required = false)
+          @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+          LocalDateTime hasta) {
 
     String periodoSeguro = normalizarPeriodo(periodo);
-    LocalDateTime[] rango = calcularRango(periodoSeguro, null, null);
+    LocalDateTime[] rango = calcularRango(periodoSeguro, desde, hasta);
     ReporteVentas reporte = obtenerReporteUseCase
             .ejecutar(rango[0], rango[1], periodoSeguro);
 

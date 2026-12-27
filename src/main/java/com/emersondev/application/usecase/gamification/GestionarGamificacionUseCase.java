@@ -66,12 +66,11 @@ public class GestionarGamificacionUseCase {
   @Transactional
   public List<Goal> obtenerMetasUsuario(String email) {
     UUID userId = obtenerUserIdPorEmail(email);
-    List<Goal> metas = goalRepository.findByUserIdAndStatus(userId, "active");
-    if (metas.isEmpty()) {
+    List<Goal> activas = goalRepository.findByUserIdAndStatus(userId, "active");
+    if (activas.isEmpty()) {
       gamificationDomainService.inicializarMetasDefecto(userId);
-      metas = goalRepository.findByUserIdAndStatus(userId, "active");
     }
-    return metas;
+    return goalRepository.findByUserId(userId);
   }
 
   @Transactional
@@ -87,27 +86,55 @@ public class GestionarGamificacionUseCase {
           String description,
           String metric,
           Integer target) {
+    return asignarMetaComoAdmin(userId, title, description, metric, target, "monthly", null);
+  }
+
+  @Transactional
+  public Goal asignarMetaComoAdmin(
+          UUID userId,
+          String title,
+          String description,
+          String metric,
+          Integer target,
+          String type,
+          String reward) {
 
     if (!usuarioRepository.existsById(userId)) {
       throw new UsuarioNotFoundException(userId.toString());
     }
 
+    String tipoNormalizado = (type != null && !type.isBlank()) ? type.trim().toLowerCase() : "monthly";
     LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
+    LocalDateTime fechaFin = switch (tipoNormalizado) {
+      case "daily" -> ahora.toLocalDate().atTime(23, 59, 59);
+      case "weekly" -> ahora.plusDays(7).toLocalDate().atTime(23, 59, 59);
+      case "custom" -> ahora.plusDays(14).toLocalDate().atTime(23, 59, 59);
+      default -> ahora.plusMonths(1).toLocalDate().atTime(23, 59, 59);
+    };
+
     Goal meta = new Goal();
     meta.setUserId(userId);
     meta.setTitle(title != null && !title.isBlank() ? title.trim() : "Meta Asignada");
     meta.setDescription(description != null && !description.isBlank()
             ? description.trim()
             : "Meta propuesta por administrador");
-    meta.setType("monthly");
+    meta.setType(tipoNormalizado);
     meta.setMetric(metric != null ? metric : "sales_count");
     meta.setTarget(target != null ? target : 1);
     meta.setCurrent(0);
     meta.setStartDate(ahora);
-    meta.setEndDate(ahora.plusMonths(1));
+    meta.setEndDate(fechaFin);
     meta.setStatus("active");
+    meta.setReward(reward != null && !reward.isBlank() ? reward.trim() : null);
 
     return goalRepository.save(meta);
+  }
+
+  @Transactional
+  public void eliminarMetaComoAdmin(UUID goalId) {
+    Goal existente = goalRepository.findById(goalId)
+            .orElseThrow(() -> new IllegalArgumentException("Meta no encontrada: " + goalId));
+    goalRepository.deleteById(existente.getId());
   }
 
   @Transactional(readOnly = true)

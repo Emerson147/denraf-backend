@@ -17,7 +17,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,7 +47,13 @@ public class GamificationController {
           String metric,
 
           @Positive(message = "El objetivo debe ser mayor a 0")
-          Integer target
+          Integer target,
+
+          @Pattern(regexp = "daily|weekly|monthly|custom", message = "El periodo debe ser daily, weekly, monthly o custom")
+          String type,
+
+          @Size(max = 120, message = "La recompensa no puede exceder 120 caracteres")
+          String reward
   ) {
   }
 
@@ -101,13 +109,30 @@ public class GamificationController {
   public ResponseEntity<Goal> asignarMetaComoAdmin(
           @Valid @RequestBody GoalRequest request) {
 
-    Goal saved = gamificacionUseCase.asignarMetaComoAdmin(
-            request.userId(),
-            request.title(),
-            request.description(),
-            request.metric(),
-            request.target());
+    Goal saved = (request.type() == null && request.reward() == null)
+            ? gamificacionUseCase.asignarMetaComoAdmin(
+                    request.userId(),
+                    request.title(),
+                    request.description(),
+                    request.metric(),
+                    request.target())
+            : gamificacionUseCase.asignarMetaComoAdmin(
+                    request.userId(),
+                    request.title(),
+                    request.description(),
+                    request.metric(),
+                    request.target(),
+                    request.type(),
+                    request.reward());
 
     return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+  }
+
+  // DELETE /api/gamification/admin/goals/{id} (solo ADMIN)
+  @DeleteMapping("/admin/goals/{id}")
+  @PreAuthorize("hasRole('ADMIN')")
+  public ResponseEntity<Void> eliminarMetaComoAdmin(@PathVariable UUID id) {
+    gamificacionUseCase.eliminarMetaComoAdmin(id);
+    return ResponseEntity.noContent().build();
   }
 }

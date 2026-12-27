@@ -114,6 +114,9 @@ public class SecurityConfig {
               auth.requestMatchers("/api/gamification/admin/**").hasRole("ADMIN");
               auth.requestMatchers("/api/gamification/**").hasAnyRole("ADMIN", "VENDOR");
 
+              // Notificaciones operativas y stream SSE en tiempo real
+              auth.requestMatchers("/api/notificaciones/**").hasAnyRole("ADMIN", "VENDOR");
+
               // Cualquier otra ruta requiere autenticacion
               auth.anyRequest().authenticated();
             })

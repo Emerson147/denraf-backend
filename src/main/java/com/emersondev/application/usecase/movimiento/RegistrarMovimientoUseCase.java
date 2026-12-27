@@ -10,6 +10,7 @@ import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VarianteRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +28,7 @@ public class RegistrarMovimientoUseCase {
   private final MovimientoRepository movimientoRepository;
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional
   public MovimientoInventario ejecutar(MovimientoInventario movimiento) {
@@ -50,6 +52,7 @@ public class RegistrarMovimientoUseCase {
             .orElseThrow(() -> new ProductoNotFoundException(movimiento.getProductId().toString()));
 
     movimiento.setProductName(producto.getName());
+    int stockProductoAntes = producto.getStock() != null ? producto.getStock() : 0;
 
     if (movimiento.getVarianteId() != null) {
       Variante variante = varianteRepository.findById(movimiento.getVarianteId())
@@ -97,6 +100,12 @@ public class RegistrarMovimientoUseCase {
 
     MovimientoInventario guardado = movimientoRepository.save(movimiento);
     log.info("Movimiento registrado: {}", guardado.getMovementNumber());
+
+    int stockProductoDespues = producto.getStock() != null ? producto.getStock() : 0;
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(
+              new MovimientoRegistradoEvent(guardado, stockProductoAntes, stockProductoDespues));
+    }
 
     return guardado;
   }

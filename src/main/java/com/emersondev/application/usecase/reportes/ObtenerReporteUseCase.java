@@ -5,6 +5,7 @@ import com.emersondev.domain.model.ReporteVentas;
 import com.emersondev.domain.model.ReporteVentas.ProductoABC;
 import com.emersondev.domain.model.ReporteVentas.ProductoReporte;
 import com.emersondev.domain.model.ReporteVentas.VendedorReporte;
+import com.emersondev.domain.model.ReporteVentas.VentaPorHora;
 import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.model.VentaItem;
 import com.emersondev.domain.repository.ProductoRepository;
@@ -26,6 +27,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -85,6 +87,9 @@ public class ObtenerReporteUseCase {
 
     // RESUMEN EJECUTIVO
     calcularResumen(reporte, ventas, todasCompletadas, costos);
+
+    // METRICAS OPERATIVAS (descuentos, anuladas, metodos de pago y mapa horario)
+    calcularDetalleOperativo(reporte, ventas, desde, hasta);
 
     // VENTAS POR DIA
     reporte.setVentasPorDia(calcularVentasPorDia(ventas));
@@ -218,6 +223,9 @@ public class ObtenerReporteUseCase {
               v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO,
               BigDecimal::add);
     });
+
+    reporte.setIngresosFeriaJueves(ingresosPorFeria.get("Jueves").setScale(2, RoundingMode.HALF_UP));
+    reporte.setIngresosFeriaDomingo(ingresosPorFeria.get("Domingo").setScale(2, RoundingMode.HALF_UP));
 
     ingresosPorFeria.entrySet().stream()
             .filter(e -> e.getValue().compareTo(BigDecimal.ZERO) > 0)
@@ -422,11 +430,19 @@ public class ObtenerReporteUseCase {
 
     LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
 
-    BigDecimal promedioJueves = calcularPromedioFeria(todasLasVentas, DayOfWeek.THURSDAY, 4);
-    BigDecimal promedioDomingo = calcularPromedioFeria(todasLasVentas, DayOfWeek.SUNDAY, 4);
+    List<BigDecimal> sesionesJueves = obtenerSesionesFeria(todasLasVentas, DayOfWeek.THURSDAY, 4);
+    List<BigDecimal> sesionesDomingo = obtenerSesionesFeria(todasLasVentas, DayOfWeek.SUNDAY, 4);
+
+    BigDecimal promedioJueves = promediarSesiones(sesionesJueves);
+    BigDecimal promedioDomingo = promediarSesiones(sesionesDomingo);
+
+    String tendenciaJueves = evaluarTendenciaSesiones(sesionesJueves);
+    String tendenciaDomingo = evaluarTendenciaSesiones(sesionesDomingo);
 
     reporte.setPromedioMovilJueves(promedioJueves);
     reporte.setPromedioMovilDomingo(promedioDomingo);
+    reporte.setTendenciaJueves(tendenciaJueves);
+    reporte.setTendenciaDomingo(tendenciaDomingo);
 
     DayOfWeek hoy = ahora.getDayOfWeek();
     boolean proximaEsJueves = hoy == DayOfWeek.SUNDAY
@@ -437,14 +453,22 @@ public class ObtenerReporteUseCase {
     if (proximaEsJueves) {
       reporte.setProximaFeria("Jueves");
       reporte.setPrediccionProximaFeria(promedioJueves);
+      reporte.setTendenciaProximaFeria(tendenciaJueves);
+      reporte.setConfianzaProximaFeria(evaluarConfianzaSesiones(sesionesJueves.size()));
     } else {
       reporte.setProximaFeria("Domingo");
       reporte.setPrediccionProximaFeria(promedioDomingo);
+      reporte.setTendenciaProximaFeria(tendenciaDomingo);
+      reporte.setConfianzaProximaFeria(evaluarConfianzaSesiones(sesionesDomingo.size()));
     }
   }
 
   // Ordena por FECHA descendente (las N ferias mas recientes, no las de mayor monto historico)
   BigDecimal calcularPromedioFeria(List<Venta> ventas, DayOfWeek dia, int ultimas) {
+    return promediarSesiones(obtenerSesionesFeria(ventas, dia, ultimas));
+  }
+
+  private List<BigDecimal> obtenerSesionesFeria(List<Venta> ventas, DayOfWeek dia, int ultimas) {
     Map<LocalDate, BigDecimal> ventasPorFeria = new HashMap<>();
 
     ventas.stream()
@@ -458,18 +482,130 @@ public class ObtenerReporteUseCase {
                       BigDecimal::add);
             });
 
-    List<BigDecimal> ultimasFerias = ventasPorFeria.entrySet().stream()
+    return ventasPorFeria.entrySet().stream()
             .sorted(Map.Entry.<LocalDate, BigDecimal>comparingByKey().reversed())
             .limit(ultimas)
             .map(Map.Entry::getValue)
             .toList();
+  }
 
-    if (ultimasFerias.isEmpty()) {
+  private BigDecimal promediarSesiones(List<BigDecimal> sesiones) {
+    if (sesiones.isEmpty()) {
       return BigDecimal.ZERO;
     }
+    BigDecimal suma = sesiones.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    return suma.divide(BigDecimal.valueOf(sesiones.size()), 2, RoundingMode.HALF_UP);
+  }
 
-    BigDecimal suma = ultimasFerias.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-    return suma.divide(BigDecimal.valueOf(ultimasFerias.size()), 2, RoundingMode.HALF_UP);
+  private String evaluarTendenciaSesiones(List<BigDecimal> sesionesRecientesPrimero) {
+    if (sesionesRecientesPrimero.size() < 2) {
+      return "Estable";
+    }
+    int mitad = Math.max(1, sesionesRecientesPrimero.size() / 2);
+    BigDecimal promedioReciente = promediarSesiones(sesionesRecientesPrimero.subList(0, mitad));
+    BigDecimal promedioAnterior = promediarSesiones(
+            sesionesRecientesPrimero.subList(mitad, sesionesRecientesPrimero.size()));
+
+    if (promedioAnterior.compareTo(BigDecimal.ZERO) <= 0) {
+      return promedioReciente.compareTo(BigDecimal.ZERO) > 0 ? "Creciente" : "Estable";
+    }
+
+    BigDecimal variacion = promedioReciente
+            .subtract(promedioAnterior)
+            .divide(promedioAnterior, 4, RoundingMode.HALF_UP);
+
+    if (variacion.compareTo(new BigDecimal("0.08")) >= 0) {
+      return "Creciente";
+    }
+    if (variacion.compareTo(new BigDecimal("-0.08")) <= 0) {
+      return "Descendente";
+    }
+    return "Estable";
+  }
+
+  private String evaluarConfianzaSesiones(int cantidadSesiones) {
+    if (cantidadSesiones >= 4) {
+      return "Alta";
+    }
+    if (cantidadSesiones >= 2) {
+      return "Media";
+    }
+    return "Baja";
+  }
+
+  private void calcularDetalleOperativo(
+          ReporteVentas reporte,
+          List<Venta> ventasCompletadas,
+          LocalDateTime desde,
+          LocalDateTime hasta) {
+
+    BigDecimal totalDescuentos = ventasCompletadas.stream()
+            .map(Venta::getDiscount)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
+    reporte.setTotalDescuentos(totalDescuentos);
+
+    List<Venta> anuladas = ventaRepository.findByStatusAndFecha("cancelled", desde, hasta);
+    if (anuladas == null) {
+      anuladas = List.of();
+    }
+    BigDecimal montoAnuladas = anuladas.stream()
+            .map(Venta::getTotal)
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .setScale(2, RoundingMode.HALF_UP);
+    reporte.setVentasAnuladas(anuladas.size());
+    reporte.setMontoAnuladas(montoAnuladas);
+
+    Map<String, BigDecimal> porMetodo = new LinkedHashMap<>();
+    for (Venta v : ventasCompletadas) {
+      String metodo = (v.getPaymentMethod() != null && !v.getPaymentMethod().isBlank())
+              ? v.getPaymentMethod().trim().toLowerCase(Locale.ROOT)
+              : "otros";
+      BigDecimal monto = v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO;
+      porMetodo.merge(metodo, monto, BigDecimal::add);
+    }
+
+    Map<String, BigDecimal> metodosOrdenados = porMetodo.entrySet().stream()
+            .sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+            .collect(Collectors.toMap(
+                    Map.Entry::getKey,
+                    e -> e.getValue().setScale(2, RoundingMode.HALF_UP),
+                    (a, b) -> a,
+                    LinkedHashMap::new));
+    reporte.setVentasPorMetodoPago(metodosOrdenados);
+
+    Map<String, HoraAcumulada> porHora = new LinkedHashMap<>();
+    for (Venta v : ventasCompletadas) {
+      if (v.getCreatedAt() == null) {
+        continue;
+      }
+      DayOfWeek dayOfWeek = v.getCreatedAt().getDayOfWeek();
+      int hora = v.getCreatedAt().getHour();
+      String key = dayOfWeek.getValue() + "-" + hora;
+      BigDecimal monto = v.getTotal() != null ? v.getTotal() : BigDecimal.ZERO;
+
+      porHora.compute(key, (k, acc) -> {
+        if (acc == null) {
+          acc = new HoraAcumulada(nombreDiaSemana(dayOfWeek), dayOfWeek.getValue(), hora);
+        }
+        acc.cantidad += 1;
+        acc.ingresos = acc.ingresos.add(monto);
+        return acc;
+      });
+    }
+
+    List<VentaPorHora> ventasPorHora = porHora.values().stream()
+            .sorted(Comparator.comparingInt((HoraAcumulada h) -> h.diaOrden)
+                    .thenComparingInt(h -> h.hora))
+            .map(h -> new VentaPorHora(
+                    h.diaSemana,
+                    h.hora,
+                    h.cantidad,
+                    h.ingresos.setScale(2, RoundingMode.HALF_UP)))
+            .toList();
+    reporte.setVentasPorHora(ventasPorHora);
   }
 
   private Map<String, BigDecimal> calcularVentasPorDia(List<Venta> ventas) {
@@ -543,6 +679,20 @@ public class ObtenerReporteUseCase {
 
     ProductoAcumulado(String nombre) {
       this.nombre = nombre;
+    }
+  }
+
+  private static final class HoraAcumulada {
+    final String diaSemana;
+    final int diaOrden;
+    final int hora;
+    int cantidad = 0;
+    BigDecimal ingresos = BigDecimal.ZERO;
+
+    HoraAcumulada(String diaSemana, int diaOrden, int hora) {
+      this.diaSemana = diaSemana;
+      this.diaOrden = diaOrden;
+      this.hora = hora;
     }
   }
 }

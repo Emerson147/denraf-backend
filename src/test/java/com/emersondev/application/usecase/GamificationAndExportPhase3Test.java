@@ -190,6 +190,45 @@ class GamificationAndExportPhase3Test {
     verify(achievementRepository, never()).findByUserId(any());
   }
 
+  @Test
+  @DisplayName("GestionarGamificacionUseCase devuelve metas activas y completadas, crea con tipo/recompensa y elimina")
+  void metas_devuelveHistorialCompletoCreaConTipoYElimina() {
+    GamificationDomainService domainService = new GamificationDomainService(
+            achievementRepository, userStatsRepository, goalRepository, ventaRepository, FIXED_CLOCK);
+    GestionarGamificacionUseCase useCase = new GestionarGamificacionUseCase(
+            domainService, achievementRepository, userStatsRepository, goalRepository, usuarioRepository);
+
+    UUID userId = UUID.randomUUID();
+    UUID goalId = UUID.randomUUID();
+    Usuario user = new Usuario(userId, "Emerson", "admin@denraf.pe", "h", "ADMIN", true, null);
+
+    Goal activa = new Goal();
+    activa.setId(goalId);
+    activa.setStatus("active");
+    Goal completada = new Goal();
+    completada.setId(UUID.randomUUID());
+    completada.setStatus("completed");
+
+    when(usuarioRepository.findByEmail("admin@denraf.pe")).thenReturn(Optional.of(user));
+    when(goalRepository.findByUserIdAndStatus(userId, "active")).thenReturn(List.of(activa));
+    when(goalRepository.findByUserId(userId)).thenReturn(List.of(activa, completada));
+
+    List<Goal> metas = useCase.obtenerMetasUsuario("admin@denraf.pe");
+    assertThat(metas).hasSize(2);
+
+    when(usuarioRepository.existsById(userId)).thenReturn(true);
+    when(goalRepository.save(any(Goal.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Goal creada = useCase.asignarMetaComoAdmin(
+            userId, "Sprint Semanal", "Cerrar 15 ventas", "sales_count", 15, "weekly", "Bono S/ 100");
+    assertThat(creada.getType()).isEqualTo("weekly");
+    assertThat(creada.getReward()).isEqualTo("Bono S/ 100");
+
+    when(goalRepository.findById(goalId)).thenReturn(Optional.of(activa));
+    useCase.eliminarMetaComoAdmin(goalId);
+    verify(goalRepository, times(1)).deleteById(goalId);
+  }
+
   private UserAchievement crearUserAchievement(
           UUID userId, String key, int requirement, int points, int progress, boolean unlocked) {
     UserAchievement ua = new UserAchievement();

@@ -13,6 +13,7 @@ import com.emersondev.domain.repository.VarianteRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +28,16 @@ public class CancelarVentaUseCase {
   private final ProductoRepository productoRepository;
   private final VarianteRepository varianteRepository;
   private final ClienteRepository clienteRepository;
+  private final ApplicationEventPublisher eventPublisher;
 
   @Transactional
   public Venta ejecutar(UUID id) {
-    log.info("Cancelando venta con id: {}", id);
+    return ejecutar(id, null, true);
+  }
+
+  @Transactional
+  public Venta ejecutar(UUID id, String reason, boolean restoreStock) {
+    log.info("Cancelando venta con id: {} (restoreStock={})", id, restoreStock);
 
     Venta venta = ventaRepository.findById(id)
             .orElseThrow(() -> new VentaNotFoundException(id.toString()));
@@ -40,7 +47,7 @@ public class CancelarVentaUseCase {
               "La venta " + venta.getSaleNumber() + " no se puede cancelar en estado: " + venta.getStatus());
     }
 
-    if (venta.getItems() != null) {
+    if (restoreStock && venta.getItems() != null) {
       for (VentaItem item : venta.getItems()) {
         Producto producto = productoRepository.findById(item.getProductId())
                 .orElseThrow(() -> new ProductoNotFoundException(item.getProductId().toString()));
@@ -69,9 +76,22 @@ public class CancelarVentaUseCase {
       });
     }
 
+    if (reason != null && !reason.isBlank()) {
+      String cleanReason = reason.trim();
+      String cancelNote = "Anulación: " + cleanReason;
+      String existing = venta.getNotes();
+      venta.setNotes(existing != null && !existing.isBlank()
+              ? existing.trim() + " · " + cancelNote
+              : cancelNote);
+    }
+
     venta.setStatus("cancelled");
     Venta cancelada = ventaRepository.save(venta);
     log.info("Venta {} cancelada exitosamente", venta.getSaleNumber());
+
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(new VentaCanceladaEvent(cancelada));
+    }
 
     return cancelada;
   }

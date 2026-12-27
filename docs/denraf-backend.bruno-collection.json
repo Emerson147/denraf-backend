@@ -1,0 +1,874 @@
+{
+  "info": {
+    "_postman_id": "d3nraf-b4ck3nd-2026-v1",
+    "name": "DenRaf Backend API (Completo)",
+    "description": "Colección completa de los 11 controladores (47 endpoints / 48 requests) de denraf-backend, lista para importar en Bruno (Import Collection -> Postman Collection). Incluye autenticación Bearer {{token}}, auto-captura de variables y payloads reales compatibles con los DTOs Java 21 record.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "userId", "value": "", "type": "string" },
+    { "key": "productoId", "value": "", "type": "string" },
+    { "key": "varianteId", "value": "", "type": "string" },
+    { "key": "clienteId", "value": "", "type": "string" },
+    { "key": "clientePhone", "value": "987654321", "type": "string" },
+    { "key": "ventaId", "value": "", "type": "string" },
+    { "key": "saleNumber", "value": "VENTA-0001", "type": "string" },
+    { "key": "gastoId", "value": "", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01. Auth (/api/auth)",
+      "description": "Autenticación JWT y gestión de usuarios. Login y Register son públicos; /users requiere rol ADMIN.",
+      "item": [
+        {
+          "name": "POST Registrar usuario (Público -> fuerza VENDOR; ADMIN puede crear ADMIN)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) pm.collectionVariables.set('token', data.token);",
+                  "  if (data.id) pm.collectionVariables.set('userId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Emerson Admin\",\n  \"email\": \"admin@denraf.pe\",\n  \"password\": \"Denraf2026!\",\n  \"rol\": \"VENDOR\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            }
+          }
+        },
+        {
+          "name": "POST Login (Público -> guarda {{token}} y {{userId}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.token) pm.collectionVariables.set('token', data.token);",
+                  "  if (data.id) pm.collectionVariables.set('userId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@denraf.pe\",\n  \"password\": \"Denraf2026!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar usuarios activos (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "users"]
+            }
+          }
+        },
+        {
+          "name": "PUT Actualizar usuario (Solo ADMIN)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Emerson Actualizado\",\n  \"email\": \"admin@denraf.pe\",\n  \"rol\": \"ADMIN\",\n  \"password\": \"\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "users", "{{userId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Inhabilitar usuario (Solo ADMIN, no permite auto-inhabilitarse)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "users", "{{userId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Configuración (/api/settings)",
+      "description": "Configuración global del negocio. GET permitido para ADMIN/VENDOR (POS); PUT solo ADMIN.",
+      "item": [
+        {
+          "name": "GET Obtener configuración global (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "settings"]
+            }
+          }
+        },
+        {
+          "name": "PUT Actualizar configuración global (Solo ADMIN)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"businessName\": \"Tiendas DenRaf\",\n  \"ruc\": \"10456789012\",\n  \"address\": \"Jr. Comercio 123, Acobamba\",\n  \"phone\": \"987654321\",\n  \"currency\": \"PEN\",\n  \"taxPercent\": 0.0,\n  \"ticketFooterMessage\": \"Gracias por su compra en DenRaf\",\n  \"logoUrl\": \"\",\n  \"ticketPrinter\": \"80mm\",\n  \"autoPrint\": false,\n  \"emailNotifications\": true,\n  \"lowStockAlerts\": true,\n  \"lowStockThreshold\": 5,\n  \"allowNegativeStock\": false,\n  \"exchangeRateUSD\": 3.75,\n  \"exchangeRateEUR\": 4.05,\n  \"yapeQrUrl\": \"\",\n  \"plinQrUrl\": \"\",\n  \"yapePhone\": \"987654321\",\n  \"plinPhone\": \"987654321\",\n  \"moduleSizes\": true,\n  \"moduleColors\": true,\n  \"moduleBrand\": true,\n  \"moduleExpiration\": false,\n  \"moduleSerial\": false,\n  \"moduleWarranty\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "settings"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Productos (/api/productos)",
+      "description": "Catálogo de productos y variantes. GET para ADMIN/VENDOR; POST/PUT/DELETE solo ADMIN.",
+      "item": [
+        {
+          "name": "POST Crear producto con variantes (Solo ADMIN -> guarda {{productoId}} y {{varianteId}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id) pm.collectionVariables.set('productoId', data.id);",
+                  "  if (data.variants && data.variants.length > 0 && data.variants[0].id) {",
+                  "    pm.collectionVariables.set('varianteId', data.variants[0].id);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Casaca Drill Urbana\",\n  \"category\": \"Casacas\",\n  \"brand\": \"DenRaf\",\n  \"price\": 140.00,\n  \"cost\": 75.00,\n  \"minStock\": 3,\n  \"sizes\": [\"M\", \"L\"],\n  \"colors\": [\"Negro\", \"Azul\"],\n  \"image\": \"\",\n  \"barcode\": \"DEN-CAS-001\",\n  \"status\": \"active\",\n  \"variants\": [\n    {\n      \"size\": \"M\",\n      \"color\": \"Negro\",\n      \"stock\": 8,\n      \"barcode\": \"DEN-CAS-001-MN\"\n    },\n    {\n      \"size\": \"L\",\n      \"color\": \"Azul\",\n      \"stock\": 6,\n      \"barcode\": \"DEN-CAS-001-LA\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/productos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar productos paginados (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos?page=0&size=10&sortBy=createdAt&sortDir=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos"],
+              "query": [
+                { "key": "category", "value": "Casacas", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortDir", "value": "desc" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Obtener producto por ID (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/{{productoId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "{{productoId}}"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar variantes de un producto (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/{{productoId}}/variantes",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "{{productoId}}", "variantes"]
+            }
+          }
+        },
+        {
+          "name": "GET Productos con stock bajo (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/stock-bajo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "stock-bajo"]
+            }
+          }
+        },
+        {
+          "name": "PUT Actualizar producto (Solo ADMIN; enviar id de variante preserva UUID/@Version)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Casaca Drill Urbana Premium\",\n  \"category\": \"Casacas\",\n  \"brand\": \"DenRaf\",\n  \"price\": 150.00,\n  \"cost\": 75.00,\n  \"minStock\": 3,\n  \"status\": \"active\",\n  \"variants\": [\n    {\n      \"id\": \"{{varianteId}}\",\n      \"size\": \"M\",\n      \"color\": \"Negro Mate\",\n      \"stock\": 10,\n      \"barcode\": \"DEN-CAS-001-MN\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/{{productoId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "{{productoId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Eliminar producto (Solo ADMIN; bloquea 409 si tiene ventas)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/productos/{{productoId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "productos", "{{productoId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Clientes (/api/clientes)",
+      "description": "Gestión de clientes y fidelización (tiers). Accesible para ADMIN y VENDOR.",
+      "item": [
+        {
+          "name": "POST Crear cliente (ADMIN / VENDOR -> guarda {{clienteId}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id) pm.collectionVariables.set('clienteId', data.id);",
+                  "  if (data.phone) pm.collectionVariables.set('clientePhone', data.phone);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"María Quispe\",\n  \"phone\": \"987654321\",\n  \"email\": \"maria.quispe@correo.pe\",\n  \"address\": \"Av. Principal 456\",\n  \"preferences\": [\"Casacas\", \"Talla M\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "clientes"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar clientes paginados (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes?page=0&size=10&sortBy=createdAt&sortDir=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "clientes"],
+              "query": [
+                { "key": "tier", "value": "nuevo", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortDir", "value": "desc" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Obtener cliente por ID (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{clienteId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "clientes", "{{clienteId}}"]
+            }
+          }
+        },
+        {
+          "name": "GET Buscar cliente por teléfono (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/telefono/{{clientePhone}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "clientes", "telefono", "{{clientePhone}}"]
+            }
+          }
+        },
+        {
+          "name": "PUT Actualizar cliente (ADMIN / VENDOR)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"María Quispe Huamán\",\n  \"phone\": \"987654321\",\n  \"email\": \"maria.quispe@correo.pe\",\n  \"address\": \"Jr. Unión 789\",\n  \"preferences\": [\"Casacas\", \"Polos\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/clientes/{{clienteId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "clientes", "{{clienteId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Ventas (/api/ventas)",
+      "description": "Punto de venta (POS), consulta paginada con filtros y cancelación. Cancelar requiere ser ADMIN o el vendedor propietario.",
+      "item": [
+        {
+          "name": "POST Registrar venta (ADMIN / VENDOR -> guarda {{ventaId}} y {{saleNumber}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id) pm.collectionVariables.set('ventaId', data.id);",
+                  "  if (data.saleNumber) pm.collectionVariables.set('saleNumber', data.saleNumber);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{clienteId}}\",\n  \"discount\": 10.00,\n  \"paymentMethod\": \"yape\",\n  \"notes\": \"Venta en feria jueves\",\n  \"items\": [\n    {\n      \"productId\": \"{{productoId}}\",\n      \"varianteId\": \"{{varianteId}}\",\n      \"quantity\": 2,\n      \"size\": \"M\",\n      \"color\": \"Negro\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/ventas",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ventas"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar ventas paginadas con filtros (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ventas?page=0&size=10&sortBy=createdAt&sortDir=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ventas"],
+              "query": [
+                { "key": "status", "value": "completed", "disabled": true },
+                { "key": "desde", "value": "2026-01-01T00:00:00", "disabled": true },
+                { "key": "hasta", "value": "2026-12-31T23:59:59", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortDir", "value": "desc" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Obtener venta por ID (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ventas/{{ventaId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ventas", "{{ventaId}}"]
+            }
+          }
+        },
+        {
+          "name": "GET Obtener venta por número (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ventas/numero/{{saleNumber}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ventas", "numero", "{{saleNumber}}"]
+            }
+          }
+        },
+        {
+          "name": "POST Cancelar venta (ADMIN o vendedor propietario -> devuelve stock y revierte LTV)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/ventas/{{ventaId}}/cancelar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "ventas", "{{ventaId}}", "cancelar"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Movimientos de Inventario (/api/movimientos)",
+      "description": "Entradas y ajustes de stock sincronizados entre variante y producto. POST solo ADMIN; GET para ADMIN y VENDOR.",
+      "item": [
+        {
+          "name": "POST Registrar entrada de stock (Solo ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"entrada\",\n  \"productId\": \"{{productoId}}\",\n  \"varianteId\": \"{{varianteId}}\",\n  \"quantity\": 5,\n  \"reason\": \"Reposición de proveedor\",\n  \"supplier\": \"Textiles Gamarra SAC\",\n  \"invoice\": \"F001-000123\",\n  \"unitCost\": 72.50,\n  \"notes\": \"Lote temporada invierno\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/movimientos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movimientos"]
+            }
+          }
+        },
+        {
+          "name": "POST Registrar ajuste de inventario (Solo ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"ajuste\",\n  \"productId\": \"{{productoId}}\",\n  \"varianteId\": \"{{varianteId}}\",\n  \"quantity\": 12,\n  \"reason\": \"Conteo físico mensual\",\n  \"unitCost\": 75.00,\n  \"notes\": \"Ajuste tras inventario físico\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/movimientos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movimientos"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar movimientos paginados con filtros (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/movimientos?page=0&size=10&sortBy=createdAt&sortDir=desc",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "movimientos"],
+              "query": [
+                { "key": "type", "value": "entrada", "disabled": true },
+                { "key": "productId", "value": "{{productoId}}", "disabled": true },
+                { "key": "desde", "value": "2026-01-01T00:00:00", "disabled": true },
+                { "key": "hasta", "value": "2026-12-31T23:59:59", "disabled": true },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" },
+                { "key": "sortBy", "value": "createdAt" },
+                { "key": "sortDir", "value": "desc" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Gastos (/api/gastos)",
+      "description": "Control de gastos operativos. Todos los endpoints requieren rol ADMIN.",
+      "item": [
+        {
+          "name": "POST Registrar gasto (Solo ADMIN -> guarda {{gastoId}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.id) pm.collectionVariables.set('gastoId', data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Alquiler puesto feria jueves\",\n  \"amount\": 120.00,\n  \"category\": \"rent\",\n  \"receipt\": \"REC-2026-001\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/gastos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gastos"]
+            }
+          }
+        },
+        {
+          "name": "GET Listar gastos (Solo ADMIN; filtro opcional category o desde/hasta)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gastos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gastos"],
+              "query": [
+                { "key": "category", "value": "rent", "disabled": true },
+                { "key": "desde", "value": "2026-01-01T00:00:00", "disabled": true },
+                { "key": "hasta", "value": "2026-12-31T23:59:59", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Obtener gasto por ID (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gastos/{{gastoId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gastos", "{{gastoId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE Eliminar gasto (Solo ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gastos/{{gastoId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gastos", "{{gastoId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Dashboard (/api/dashboard)",
+      "description": "Indicadores ejecutivos y proyecciones. Solo ADMIN.",
+      "item": [
+        {
+          "name": "GET Dashboard por periodo (Solo ADMIN: hoy | semana | mes | anio)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard?periodo=semana",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard"],
+              "query": [
+                { "key": "periodo", "value": "semana" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Dashboard de hoy (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/hoy",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "hoy"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Reportes (/api/reportes)",
+      "description": "Analítica de ventas, análisis ABC, tendencia de ferias y exportación Excel/PDF/CSV. Solo ADMIN.",
+      "item": [
+        {
+          "name": "GET Reporte de ventas JSON (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reportes?periodo=semana",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reportes"],
+              "query": [
+                { "key": "periodo", "value": "semana" },
+                { "key": "desde", "value": "2026-01-01T00:00:00", "disabled": true },
+                { "key": "hasta", "value": "2026-12-31T23:59:59", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Exportar reporte Excel .xlsx (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reportes/exportar/excel?periodo=semana",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reportes", "exportar", "excel"],
+              "query": [
+                { "key": "periodo", "value": "semana" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Exportar reporte PDF .pdf (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reportes/exportar/pdf?periodo=semana",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reportes", "exportar", "pdf"],
+              "query": [
+                { "key": "periodo", "value": "semana" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET Exportar reporte CSV .csv (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reportes/exportar/csv?periodo=semana",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "reportes", "exportar", "csv"],
+              "query": [
+                { "key": "periodo", "value": "semana" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Liquidación (/api/liquidacion)",
+      "description": "Algoritmo de rotación por ferias (Jueves/Domingo) y capital congelado. Solo ADMIN.",
+      "item": [
+        {
+          "name": "GET Análisis de liquidación completo (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/liquidacion",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "liquidacion"]
+            }
+          }
+        },
+        {
+          "name": "GET Solo productos congelados >8 ferias (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/liquidacion/congelados",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "liquidacion", "congelados"]
+            }
+          }
+        },
+        {
+          "name": "GET Solo productos lentos 4-8 ferias (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/liquidacion/lentos",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "liquidacion", "lentos"]
+            }
+          }
+        },
+        {
+          "name": "GET Resumen financiero de liquidación (Solo ADMIN)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/liquidacion/resumen",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "liquidacion", "resumen"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Gamificación (/api/gamification)",
+      "description": "Logros, estadísticas, metas y ranking de vendedores. /admin/goals requiere ADMIN; el resto ADMIN/VENDOR.",
+      "item": [
+        {
+          "name": "GET Catálogo global de logros (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/achievements",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "achievements"]
+            }
+          }
+        },
+        {
+          "name": "POST Inicializar logros/stats/metas del usuario autenticado (ADMIN / VENDOR)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/me/initialize",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "me", "initialize"]
+            }
+          }
+        },
+        {
+          "name": "GET Mis logros (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/me/achievements",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "me", "achievements"]
+            }
+          }
+        },
+        {
+          "name": "GET Mis estadísticas (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/me/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "me", "stats"]
+            }
+          }
+        },
+        {
+          "name": "GET Mis metas activas (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/me/goals",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "me", "goals"]
+            }
+          }
+        },
+        {
+          "name": "GET Leaderboard ranking de vendedores (ADMIN / VENDOR)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/leaderboard",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "leaderboard"]
+            }
+          }
+        },
+        {
+          "name": "POST Asignar meta a un vendedor (Solo ADMIN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"title\": \"Meta Feria Diciembre\",\n  \"description\": \"Alcanzar 20 ventas este mes\",\n  \"metric\": \"sales_count\",\n  \"target\": 20\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/gamification/admin/goals",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "gamification", "admin", "goals"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

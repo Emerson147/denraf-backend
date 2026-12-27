@@ -1,9 +1,11 @@
 package com.emersondev.application.usecase.dashboard;
 
+import com.emersondev.domain.model.Configuracion;
 import com.emersondev.domain.model.Dashboard;
 import com.emersondev.domain.model.Producto;
 import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.model.VentaItem;
+import com.emersondev.domain.repository.ConfiguracionRepository;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,8 +17,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,22 +43,45 @@ import java.util.stream.Collectors;
 public class ObtenerDashboardUseCase {
 
   private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+  private static final Locale LOCALE_PE = Locale.forLanguageTag("es-PE");
+  private static final DateTimeFormatter DIA_MES_FMT = DateTimeFormatter.ofPattern("dd/MM");
+  private static final DateTimeFormatter MES_ANIO_FMT = DateTimeFormatter.ofPattern("MMM yy", LOCALE_PE);
+  private static final int DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
   private final VentaRepository ventaRepository;
   private final ProductoRepository productoRepository;
+  private final ConfiguracionRepository configuracionRepository;
 
   public Dashboard ejecutar(String periodo) {
+    return ejecutar(periodo, null, null);
+  }
+
+  public Dashboard ejecutar(String periodo, LocalDate fechaInicio, LocalDate fechaFin) {
     String periodoNormalizado = periodo != null
             ? periodo.trim().toLowerCase(Locale.ROOT)
             : "semana";
-    log.info("Calculando dashboard para periodo: {}", periodoNormalizado);
+    log.info("Calculando dashboard para periodo: {} ({} -> {})", periodoNormalizado, fechaInicio, fechaFin);
 
     LocalDateTime ahora = LocalDateTime.now(ZONA_PERU);
     LocalDateTime inicioDia = ahora.toLocalDate().atStartOfDay();
-    LocalDateTime inicioPeriodo = calcularInicioPeriodo(ahora, periodoNormalizado);
-    Duration duracionPeriodo = Duration.between(inicioPeriodo, ahora);
+
+    LocalDateTime inicioPeriodo;
+    LocalDateTime finPeriodo;
+    if ("custom".equals(periodoNormalizado) && fechaInicio != null && fechaFin != null) {
+      LocalDate desdeFecha = fechaInicio.isAfter(fechaFin) ? fechaFin : fechaInicio;
+      LocalDate hastaFecha = fechaInicio.isAfter(fechaFin) ? fechaInicio : fechaFin;
+      inicioPeriodo = desdeFecha.atStartOfDay();
+      finPeriodo = hastaFecha.atTime(LocalTime.of(23, 59, 59));
+    } else {
+      inicioPeriodo = calcularInicioPeriodo(ahora, periodoNormalizado);
+      finPeriodo = ahora;
+    }
+
+    Duration duracionPeriodo = Duration.between(inicioPeriodo, finPeriodo);
     LocalDateTime inicioPeriodoAnterior = inicioPeriodo.minus(
-            duracionPeriodo.isZero() ? Duration.ofDays(1) : duracionPeriodo);
+            duracionPeriodo.isZero() || duracionPeriodo.isNegative()
+                    ? Duration.ofDays(1)
+                    : duracionPeriodo);
 
     LocalDateTime inicio4SemanasAtras = ahora.with(DayOfWeek.MONDAY)
             .toLocalDate().atStartOfDay().minusWeeks(4);
@@ -60,17 +91,18 @@ public class ObtenerDashboardUseCase {
     if (inicioDia.isBefore(fechaMinima)) {
       fechaMinima = inicioDia;
     }
+    LocalDateTime fechaMaxima = finPeriodo.isAfter(ahora) ? finPeriodo : ahora;
 
-    // Cargar unicamente la ventana temporal acotada + top 10 actividad reciente
-    List<Venta> ventasRango = ventaRepository.findByStatusAndFecha("completed", fechaMinima, ahora);
-    List<Venta> actividadReciente = ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10);
+    // Cargar unicamente la ventana temporal acotada
+    List<Venta> ventasRango = ventaRepository.findByStatusAndFecha("completed", fechaMinima, fechaMaxima);
+    List<Venta> todasEnPeriodo = ventaRepository.findByFecha(inicioPeriodo, finPeriodo);
     List<Producto> productos = productoRepository.findAll();
     Map<UUID, Producto> productosPorId = productos.stream()
             .filter(p -> p.getId() != null)
             .collect(Collectors.toMap(Producto::getId, Function.identity(), (a, b) -> a));
 
     List<Venta> ventasHoy = filtrarPorRangoInclusivo(ventasRango, inicioDia, ahora);
-    List<Venta> ventasPeriodo = filtrarPorRangoInclusivo(ventasRango, inicioPeriodo, ahora);
+    List<Venta> ventasPeriodo = filtrarPorRangoInclusivo(ventasRango, inicioPeriodo, finPeriodo);
     List<Venta> ventasPeriodoAnterior = filtrarPorRangoSemiAbierto(
             ventasRango, inicioPeriodoAnterior, inicioPeriodo);
 
@@ -88,9 +120,10 @@ public class ObtenerDashboardUseCase {
     dashboard.setGananciaNeta(ganancia);
     dashboard.setInversionTotal(inversion);
 
-    Map<String, BigDecimal> ventasPorDia = calcularVentasPorDia(ventasPeriodo);
-    dashboard.setVentasPorDia(ventasPorDia);
-    calcularMejorDia(ventasPorDia, dashboard);
+    Map<String, BigDecimal> evolucionIngresos = calcularEvolucionIngresos(
+            ventasPeriodo, periodoNormalizado, inicioPeriodo, finPeriodo);
+    dashboard.setVentasPorDia(evolucionIngresos);
+    calcularMejorDia(calcularVentasPorDiaSemana(ventasPeriodo), dashboard);
 
     // ANALISIS AVANZADO
     if (ingresosPeriodo.compareTo(BigDecimal.ZERO) > 0) {
@@ -134,14 +167,21 @@ public class ObtenerDashboardUseCase {
       dashboard.setCrecimientoSemanal(BigDecimal.ZERO);
     }
 
+    // Actividad reciente del periodo (incluye completadas y anuladas ordenadas por fecha desc)
+    List<Venta> actividadReciente = todasEnPeriodo.stream()
+            .sorted(Comparator.comparing(
+                    Venta::getCreatedAt,
+                    Comparator.nullsLast(Comparator.reverseOrder())))
+            .limit(10)
+            .toList();
+
     dashboard.setTopProductos(calcularTopProductos(ventasPeriodo, productosPorId, 5));
     dashboard.setActividadReciente(actividadReciente);
     dashboard.setProductosRentables(obtenerProductosRentables(ventasPeriodo, productosPorId, 5));
-    dashboard.setProductosStockBajo(obtenerProductosStockBajo());
+    dashboard.setProductosStockBajo(obtenerProductosStockBajo(productos));
     dashboard.setProyeccion(calcularProyeccion(ventasRango));
 
     // CONVERSION = completadas / total del periodo * 100
-    List<Venta> todasEnPeriodo = ventaRepository.findByFecha(inicioPeriodo, ahora);
     if (!todasEnPeriodo.isEmpty()) {
       long completadasEnPeriodo = todasEnPeriodo.stream()
               .filter(Venta::estaCompletada)
@@ -160,7 +200,31 @@ public class ObtenerDashboardUseCase {
   }
 
   public List<Producto> obtenerProductosStockBajo() {
-    return productoRepository.findByStockBajo();
+    return obtenerProductosStockBajo(productoRepository.findAll());
+  }
+
+  private List<Producto> obtenerProductosStockBajo(List<Producto> productos) {
+    int umbralGlobal = resolverUmbralStockBajo();
+    return productos.stream()
+            .filter(Producto::estaActivo)
+            .filter(p -> {
+              int stock = p.getStock() != null ? p.getStock() : 0;
+              return stock <= umbralGlobal;
+            })
+            .sorted(Comparator
+                    .comparingInt((Producto p) -> p.getStock() != null ? p.getStock() : 0)
+                    .thenComparing(p -> p.getName() != null ? p.getName() : ""))
+            .toList();
+  }
+
+  private int resolverUmbralStockBajo() {
+    if (configuracionRepository == null) {
+      return DEFAULT_LOW_STOCK_THRESHOLD;
+    }
+    return configuracionRepository.obtenerConfiguracionGlobal()
+            .map(Configuracion::getLowStockThreshold)
+            .filter(threshold -> threshold != null && threshold >= 0)
+            .orElse(DEFAULT_LOW_STOCK_THRESHOLD);
   }
 
   public List<Venta> obtenerActividadReciente(int limite) {
@@ -181,7 +245,7 @@ public class ObtenerDashboardUseCase {
 
     BigDecimal totalUltimas4 = BigDecimal.ZERO;
     long totalVentasUltimas4 = 0;
-    int semanasConVentas = 0;
+    List<BigDecimal> semanasConIngresos = new ArrayList<>();
 
     for (int i = 1; i <= 4; i++) {
       LocalDateTime inicio = inicioSemanaActual.minusWeeks(i);
@@ -193,10 +257,11 @@ public class ObtenerDashboardUseCase {
       if (ingresosSemana.compareTo(BigDecimal.ZERO) > 0) {
         totalUltimas4 = totalUltimas4.add(ingresosSemana);
         totalVentasUltimas4 += ventasDeEsaSemana.size();
-        semanasConVentas++;
+        semanasConIngresos.add(ingresosSemana); // indice 0 = semana mas reciente
       }
     }
 
+    int semanasConVentas = semanasConIngresos.size();
     BigDecimal proyeccion = semanasConVentas > 0
             ? totalUltimas4.divide(BigDecimal.valueOf(semanasConVentas), 2, RoundingMode.HALF_UP)
             : BigDecimal.ZERO;
@@ -208,7 +273,35 @@ public class ObtenerDashboardUseCase {
             ? Math.round((double) totalVentasUltimas4 / semanasConVentas)
             : 0L;
 
-    return new Dashboard.ProyeccionSemana(proyeccion, ventasEstimadas, confianza);
+    String tendencia = calcularTendenciaProyeccion(semanasConIngresos);
+
+    return new Dashboard.ProyeccionSemana(proyeccion, ventasEstimadas, confianza, tendencia);
+  }
+
+  private String calcularTendenciaProyeccion(List<BigDecimal> semanasRecientesDesc) {
+    if (semanasRecientesDesc.size() < 2) {
+      return "Estable";
+    }
+    BigDecimal masReciente = semanasRecientesDesc.get(0);
+    BigDecimal promedioPrevias = semanasRecientesDesc.subList(1, semanasRecientesDesc.size())
+            .stream()
+            .reduce(BigDecimal.ZERO, BigDecimal::add)
+            .divide(BigDecimal.valueOf(semanasRecientesDesc.size() - 1), 4, RoundingMode.HALF_UP);
+
+    if (promedioPrevias.compareTo(BigDecimal.ZERO) <= 0) {
+      return "Estable";
+    }
+
+    BigDecimal deltaPct = masReciente.subtract(promedioPrevias)
+            .divide(promedioPrevias, 4, RoundingMode.HALF_UP)
+            .multiply(BigDecimal.valueOf(100))
+            .setScale(0, RoundingMode.HALF_UP);
+
+    int pct = deltaPct.intValue();
+    if (Math.abs(pct) < 3) {
+      return "Estable";
+    }
+    return (pct > 0 ? "+" : "") + pct + "%";
   }
 
   private LocalDateTime calcularInicioPeriodo(LocalDateTime ahora, String periodo) {
@@ -309,7 +402,114 @@ public class ObtenerDashboardUseCase {
                     });
   }
 
-  private Map<String, BigDecimal> calcularVentasPorDia(List<Venta> ventas) {
+  private Map<String, BigDecimal> calcularEvolucionIngresos(
+          List<Venta> ventas,
+          String periodo,
+          LocalDateTime inicio,
+          LocalDateTime fin) {
+
+    if ("hoy".equals(periodo) || inicio.toLocalDate().equals(fin.toLocalDate())) {
+      return calcularVentasPorBloquesHorarios(ventas);
+    }
+
+    if ("semana".equals(periodo)) {
+      return calcularVentasPorDiaSemana(ventas);
+    }
+
+    long dias = ChronoUnit.DAYS.between(inicio.toLocalDate(), fin.toLocalDate()) + 1;
+    if (dias <= 31) {
+      return calcularVentasPorFechaDiaria(ventas, inicio.toLocalDate(), fin.toLocalDate());
+    }
+
+    return calcularVentasPorMes(ventas, inicio.toLocalDate(), fin.toLocalDate());
+  }
+
+  private Map<String, BigDecimal> calcularVentasPorBloquesHorarios(List<Venta> ventas) {
+    Map<Integer, BigDecimal> porBloque = new LinkedHashMap<>();
+    for (int h = 0; h < 24; h += 3) {
+      porBloque.put(h, BigDecimal.ZERO);
+    }
+    for (Venta venta : ventas) {
+      if (venta.getCreatedAt() != null) {
+        int bloque = (venta.getCreatedAt().getHour() / 3) * 3;
+        porBloque.merge(
+                bloque,
+                venta.getTotal() != null ? venta.getTotal() : BigDecimal.ZERO,
+                BigDecimal::add);
+      }
+    }
+
+    // Mostrar franja comercial 09h-21h por defecto y expandir si hubo ventas fuera de horario
+    int primerBloque = 9;
+    int ultimoBloque = 21;
+    for (Map.Entry<Integer, BigDecimal> entry : porBloque.entrySet()) {
+      if (entry.getValue().compareTo(BigDecimal.ZERO) > 0) {
+        primerBloque = Math.min(primerBloque, entry.getKey());
+        ultimoBloque = Math.max(ultimoBloque, entry.getKey());
+      }
+    }
+
+    Map<String, BigDecimal> resultado = new LinkedHashMap<>();
+    for (int h = primerBloque; h <= ultimoBloque; h += 3) {
+      resultado.put(String.format("%02dh", h), porBloque.getOrDefault(h, BigDecimal.ZERO));
+    }
+    return resultado;
+  }
+
+  private Map<String, BigDecimal> calcularVentasPorFechaDiaria(
+          List<Venta> ventas, LocalDate desde, LocalDate hasta) {
+    Map<LocalDate, BigDecimal> porFecha = new LinkedHashMap<>();
+    for (LocalDate d = desde; !d.isAfter(hasta); d = d.plusDays(1)) {
+      porFecha.put(d, BigDecimal.ZERO);
+    }
+    for (Venta venta : ventas) {
+      if (venta.getCreatedAt() != null) {
+        LocalDate fecha = venta.getCreatedAt().toLocalDate();
+        if (porFecha.containsKey(fecha)) {
+          porFecha.merge(
+                  fecha,
+                  venta.getTotal() != null ? venta.getTotal() : BigDecimal.ZERO,
+                  BigDecimal::add);
+        }
+      }
+    }
+
+    Map<String, BigDecimal> resultado = new LinkedHashMap<>();
+    for (Map.Entry<LocalDate, BigDecimal> entry : porFecha.entrySet()) {
+      resultado.put(entry.getKey().format(DIA_MES_FMT), entry.getValue());
+    }
+    return resultado;
+  }
+
+  private Map<String, BigDecimal> calcularVentasPorMes(
+          List<Venta> ventas, LocalDate desde, LocalDate hasta) {
+    Map<YearMonth, BigDecimal> porMes = new LinkedHashMap<>();
+    YearMonth startYm = YearMonth.from(desde);
+    YearMonth endYm = YearMonth.from(hasta);
+    for (YearMonth ym = startYm; !ym.isAfter(endYm); ym = ym.plusMonths(1)) {
+      porMes.put(ym, BigDecimal.ZERO);
+    }
+    for (Venta venta : ventas) {
+      if (venta.getCreatedAt() != null) {
+        YearMonth ym = YearMonth.from(venta.getCreatedAt());
+        if (porMes.containsKey(ym)) {
+          porMes.merge(
+                  ym,
+                  venta.getTotal() != null ? venta.getTotal() : BigDecimal.ZERO,
+                  BigDecimal::add);
+        }
+      }
+    }
+
+    Map<String, BigDecimal> resultado = new LinkedHashMap<>();
+    for (Map.Entry<YearMonth, BigDecimal> entry : porMes.entrySet()) {
+      String label = entry.getKey().atDay(1).format(MES_ANIO_FMT);
+      resultado.put(Character.toUpperCase(label.charAt(0)) + label.substring(1), entry.getValue());
+    }
+    return resultado;
+  }
+
+  private Map<String, BigDecimal> calcularVentasPorDiaSemana(List<Venta> ventas) {
     Map<String, BigDecimal> resultado = new LinkedHashMap<>();
     resultado.put("Lunes", BigDecimal.ZERO);
     resultado.put("Martes", BigDecimal.ZERO);
@@ -417,7 +617,10 @@ public class ObtenerDashboardUseCase {
                       margen,
                       gananciaGenerada);
             })
-            .sorted(Comparator.comparing(Dashboard.ProductoRentable::margen).reversed())
+            .sorted(Comparator
+                    .comparing(Dashboard.ProductoRentable::ingresos)
+                    .thenComparing(Dashboard.ProductoRentable::gananciaGenerada)
+                    .reversed())
             .limit(limite)
             .toList();
   }

@@ -26,15 +26,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -135,13 +138,22 @@ public class AuthController {
 
   // GET: /api/auth/users (solo ADMIN)
   @GetMapping("/users")
-  public ResponseEntity<List<UserSummaryResponse>> getLoginUsers() {
-    List<UserSummaryResponse> response = usuarioRepository.findAllActivos().stream()
+  public ResponseEntity<List<UserSummaryResponse>> getLoginUsers(
+          @RequestParam(defaultValue = "false") boolean includeInactive) {
+    List<Usuario> fuente = includeInactive
+            ? usuarioRepository.findAll()
+            : usuarioRepository.findAllActivos();
+
+    List<UserSummaryResponse> response = fuente.stream()
+            .sorted(Comparator.comparing(Usuario::isActivo).reversed()
+                    .thenComparing(u -> u.getNombre() != null ? u.getNombre().toLowerCase(Locale.ROOT) : ""))
             .map(u -> new UserSummaryResponse(
                     u.getId() != null ? u.getId().toString() : "",
                     u.getNombre() != null ? u.getNombre() : "",
                     u.getEmail() != null ? u.getEmail() : "",
-                    u.getRol() != null ? u.getRol() : ""))
+                    u.getRol() != null ? u.getRol() : "",
+                    u.isActivo(),
+                    u.getCreatedAt()))
             .toList();
 
     return ResponseEntity.ok(response);
@@ -152,7 +164,8 @@ public class AuthController {
   @Transactional
   public ResponseEntity<Map<String, String>> updateUser(
           @PathVariable UUID id,
-          @Valid @RequestBody UpdateUserRequest request) {
+          @Valid @RequestBody UpdateUserRequest request,
+          @AuthenticationPrincipal UserDetails userDetails) {
 
     Usuario usuario = usuarioRepository.findById(id)
             .orElseThrow(() -> new UsuarioNotFoundException(id.toString()));
@@ -171,6 +184,11 @@ public class AuthController {
     if (request.rol() != null && !request.rol().isBlank()) {
       RolUsuario rol = RolUsuario.fromString(request.rol())
               .orElseThrow(() -> new IllegalArgumentException("El rol debe ser ADMIN o VENDOR"));
+      if (userDetails != null
+              && userDetails.getUsername().equalsIgnoreCase(usuario.getEmail())
+              && rol != RolUsuario.ADMIN) {
+        throw new IllegalStateException("No puedes degradar tu propio rol de administrador");
+      }
       usuario.setRol(rol.name());
     }
     if (request.password() != null && !request.password().isBlank()) {
@@ -179,6 +197,18 @@ public class AuthController {
 
     usuarioRepository.save(usuario);
     return ResponseEntity.ok(Map.of("message", "Usuario actualizado correctamente"));
+  }
+
+  // PATCH: /api/auth/users/{id}/reactivate (solo ADMIN)
+  @PatchMapping("/users/{id}/reactivate")
+  @Transactional
+  public ResponseEntity<Map<String, String>> reactivateUser(@PathVariable UUID id) {
+    Usuario usuario = usuarioRepository.findById(id)
+            .orElseThrow(() -> new UsuarioNotFoundException(id.toString()));
+
+    usuario.setActivo(true);
+    usuarioRepository.save(usuario);
+    return ResponseEntity.ok(Map.of("message", "Usuario reactivado con exito"));
   }
 
   // DELETE: /api/auth/users/{id} (solo ADMIN)

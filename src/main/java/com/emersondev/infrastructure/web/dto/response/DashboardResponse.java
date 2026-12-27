@@ -139,6 +139,7 @@ public class DashboardResponse {
     private BigDecimal ingresosEstimados;
     private Long ventasEstimadas;
     private String confianza;
+    private String tendencia;
 
     public ProyeccionResponse() {}
 
@@ -151,6 +152,9 @@ public class DashboardResponse {
 
     public String getConfianza() { return confianza; }
     public void setConfianza(String c) { this.confianza = c; }
+
+    public String getTendencia() { return tendencia; }
+    public void setTendencia(String t) { this.tendencia = t; }
   }
 
   // Getters y setters de los campos nuevos

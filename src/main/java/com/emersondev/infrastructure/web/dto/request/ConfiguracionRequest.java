@@ -30,6 +30,7 @@ public record ConfiguracionRequest(
         String ticketFooterMessage,
 
         @Size(max = 500, message = "La URL del logo no puede exceder 500 caracteres")
+        @Pattern(regexp = "^$|^https?://\\S+$", message = "La URL del logo debe comenzar con http:// o https://")
         String logoUrl,
 
         @Size(max = 100, message = "La impresora no puede exceder 100 caracteres")
@@ -51,9 +52,11 @@ public record ConfiguracionRequest(
         Double exchangeRateEUR,
 
         @Size(max = 500, message = "La URL de Yape no puede exceder 500 caracteres")
+        @Pattern(regexp = "^$|^https?://\\S+$", message = "La URL del QR de Yape debe comenzar con http:// o https://")
         String yapeQrUrl,
 
         @Size(max = 500, message = "La URL de Plin no puede exceder 500 caracteres")
+        @Pattern(regexp = "^$|^https?://\\S+$", message = "La URL del QR de Plin debe comenzar con http:// o https://")
         String plinQrUrl,
 
         @Size(max = 30, message = "El telefono Yape no puede exceder 30 caracteres")

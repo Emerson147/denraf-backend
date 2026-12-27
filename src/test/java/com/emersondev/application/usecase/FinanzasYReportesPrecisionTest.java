@@ -2,11 +2,13 @@ package com.emersondev.application.usecase;
 
 import com.emersondev.application.usecase.dashboard.ObtenerDashboardUseCase;
 import com.emersondev.application.usecase.reportes.ObtenerReporteUseCase;
+import com.emersondev.domain.model.Configuracion;
 import com.emersondev.domain.model.Dashboard;
 import com.emersondev.domain.model.Producto;
 import com.emersondev.domain.model.ReporteVentas;
 import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.model.VentaItem;
+import com.emersondev.domain.repository.ConfiguracionRepository;
 import com.emersondev.domain.repository.ProductoRepository;
 import com.emersondev.domain.repository.VentaRepository;
 import com.emersondev.infrastructure.persistence.entity.VentaEntity;
@@ -20,9 +22,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +47,9 @@ class FinanzasYReportesPrecisionTest {
 
   @Mock
   private ProductoRepository productoRepository;
+
+  @Mock
+  private ConfiguracionRepository configuracionRepository;
 
   @InjectMocks
   private ObtenerDashboardUseCase dashboardUseCase;
@@ -89,9 +96,8 @@ class FinanzasYReportesPrecisionTest {
     venta.setItems(List.of(item));
 
     when(ventaRepository.findByStatusAndFecha(eq("completed"), any(), any())).thenReturn(List.of(venta));
-    when(ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10)).thenReturn(List.of(venta));
     when(productoRepository.findAll()).thenReturn(List.of(producto, productoSinCosto));
-    when(productoRepository.findByStockBajo()).thenReturn(List.of());
+    when(configuracionRepository.obtenerConfiguracionGlobal()).thenReturn(Optional.empty());
     when(ventaRepository.findByFecha(any(), any())).thenReturn(List.of(venta));
 
     Dashboard dashboard = dashboardUseCase.ejecutar("hoy");
@@ -107,15 +113,90 @@ class FinanzasYReportesPrecisionTest {
   @DisplayName("Dashboard sin ventas reporta 'Sin ventas' como mejor dia en lugar de 'Lunes'")
   void dashboardSinVentas_reportaSinVentas() {
     when(ventaRepository.findByStatusAndFecha(eq("completed"), any(), any())).thenReturn(List.of());
-    when(ventaRepository.findTopByStatusOrderByCreatedAtDesc("completed", 10)).thenReturn(List.of());
     when(productoRepository.findAll()).thenReturn(List.of());
-    when(productoRepository.findByStockBajo()).thenReturn(List.of());
+    when(configuracionRepository.obtenerConfiguracionGlobal()).thenReturn(Optional.empty());
     when(ventaRepository.findByFecha(any(), any())).thenReturn(List.of());
 
     Dashboard dashboard = dashboardUseCase.ejecutar("semana");
 
     assertThat(dashboard.getMejorDiaSemana()).isEqualTo("Sin ventas");
     assertThat(dashboard.getIngresosMejorDia()).isEqualByComparingTo(BigDecimal.ZERO);
+  }
+
+  @Test
+  @DisplayName("Dashboard soporta rango custom, umbral global de stock, top por ingresos y anuladas en actividad")
+  void dashboard_customRangeUmbralGlobalYTopPorIngresos() {
+    UUID pLowMarginHighRevId = UUID.randomUUID();
+    UUID pHighMarginLowRevId = UUID.randomUUID();
+
+    Producto p1 = new Producto();
+    p1.setId(pLowMarginHighRevId);
+    p1.setName("Pantalon");
+    p1.setCategoria("Jeans");
+    p1.setCost(new BigDecimal("60.00"));
+    p1.setStock(3);
+    p1.setMinStock(1);
+    p1.setStatus("active");
+
+    Producto p2 = new Producto();
+    p2.setId(pHighMarginLowRevId);
+    p2.setName("Polo");
+    p2.setCategoria("Polos");
+    p2.setCost(new BigDecimal("10.00"));
+    p2.setStock(0);
+    p2.setMinStock(2);
+    p2.setStatus("active");
+
+    VentaItem i1 = new VentaItem();
+    i1.setProductId(pLowMarginHighRevId);
+    i1.setProductName("Pantalon");
+    i1.setQuantity(10);
+    i1.setUnitPrice(new BigDecimal("100.00"));
+    i1.setUnitCost(new BigDecimal("60.00"));
+    i1.setSubtotal(new BigDecimal("1000.00"));
+
+    VentaItem i2 = new VentaItem();
+    i2.setProductId(pHighMarginLowRevId);
+    i2.setProductName("Polo");
+    i2.setQuantity(2);
+    i2.setUnitPrice(new BigDecimal("50.00"));
+    i2.setUnitCost(new BigDecimal("10.00"));
+    i2.setSubtotal(new BigDecimal("100.00"));
+
+    Venta completada = new Venta();
+    completada.setId(UUID.randomUUID());
+    completada.setSaleNumber("VENTA-0050");
+    completada.setStatus("completed");
+    completada.setTotal(new BigDecimal("1100.00"));
+    completada.setCreatedAt(LocalDateTime.of(2026, 12, 10, 14, 0));
+    completada.setItems(List.of(i1, i2));
+
+    Venta anulada = new Venta();
+    anulada.setId(UUID.randomUUID());
+    anulada.setSaleNumber("VENTA-0051");
+    anulada.setStatus("cancelled");
+    anulada.setTotal(new BigDecimal("90.00"));
+    anulada.setCreatedAt(LocalDateTime.of(2026, 12, 11, 15, 0));
+
+    when(ventaRepository.findByStatusAndFecha(eq("completed"), any(), any())).thenReturn(List.of(completada));
+    when(ventaRepository.findByFecha(any(), any())).thenReturn(List.of(completada, anulada));
+    when(productoRepository.findAll()).thenReturn(List.of(p1, p2));
+    when(configuracionRepository.obtenerConfiguracionGlobal())
+            .thenReturn(Optional.of(Configuracion.builder().lowStockThreshold(5).build()));
+
+    Dashboard dashboard = dashboardUseCase.ejecutar(
+            "custom",
+            LocalDate.of(2026, 12, 9),
+            LocalDate.of(2026, 12, 12));
+
+    assertThat(dashboard.getIngresosSemana()).isEqualByComparingTo(new BigDecimal("1100.00"));
+    assertThat(dashboard.getVentasPorDia()).hasSize(4); // 09, 10, 11, 12 dic
+    assertThat(dashboard.getProductosRentables().get(0).nombre()).isEqualTo("Pantalon");
+    assertThat(dashboard.getProductosStockBajo()).extracting(Producto::getName)
+            .containsExactly("Polo", "Pantalon"); // stock 0 primero, luego 3 <= umbral 5
+    assertThat(dashboard.getActividadReciente()).extracting(Venta::getStatus)
+            .containsExactly("cancelled", "completed");
+    assertThat(dashboard.getProyeccion().tendencia()).isNotBlank();
   }
 
   @Test
@@ -150,6 +231,63 @@ class FinanzasYReportesPrecisionTest {
             .isEqualByComparingTo(new BigDecimal("100.50"));
     assertThat(reporte.getTopProductos()).singleElement().satisfies(tp ->
             assertThat(tp.ingresos()).isEqualByComparingTo(new BigDecimal("402.00")));
+    assertThat(reporte.getIngresosFeriaJueves())
+            .isEqualByComparingTo(new BigDecimal("402.00"));
+    assertThat(reporte.getTendenciaJueves()).isEqualTo("Estable");
+  }
+
+  @Test
+  @DisplayName("Reporte calcula metodos de pago, ventas por hora, descuentos y anuladas reales")
+  void reporte_calculaMetodosPagoHorasDescuentosYAnuladas() {
+    UUID productId = UUID.randomUUID();
+    Producto p = new Producto();
+    p.setId(productId);
+    p.setName("Pantalon");
+    p.setCategoria("Jeans");
+    p.setCost(new BigDecimal("40.00"));
+
+    LocalDateTime jueves15 = LocalDateTime.of(2026, 12, 24, 15, 30);
+    LocalDateTime viernes10 = LocalDateTime.of(2026, 12, 25, 10, 15);
+
+    Venta v1 = crearVentaSimple(productId, "200.00", jueves15);
+    v1.setPaymentMethod("yape");
+    v1.setDiscount(new BigDecimal("15.00"));
+
+    Venta v2 = new Venta();
+    v2.setId(UUID.randomUUID());
+    v2.setStatus("completed");
+    v2.setTotal(new BigDecimal("120.00"));
+    v2.setDiscount(new BigDecimal("5.00"));
+    v2.setPaymentMethod("cash");
+    v2.setCreatedBy("Vendedor");
+    v2.setCreatedAt(viernes10);
+    v2.setItems(v1.getItems());
+
+    Venta anulada = new Venta();
+    anulada.setId(UUID.randomUUID());
+    anulada.setStatus("cancelled");
+    anulada.setTotal(new BigDecimal("85.00"));
+    anulada.setCreatedAt(viernes10.plusHours(1));
+
+    when(ventaRepository.findByStatus("completed")).thenReturn(List.of(v1, v2));
+    when(ventaRepository.findByStatusAndFecha(eq("cancelled"), any(), any())).thenReturn(List.of(anulada));
+    when(productoRepository.findAll()).thenReturn(List.of(p));
+
+    ReporteVentas reporte = reporteUseCase.ejecutar(
+            jueves15.minusDays(1),
+            viernes10.plusDays(1),
+            "semana");
+
+    assertThat(reporte.getTotalDescuentos()).isEqualByComparingTo(new BigDecimal("20.00"));
+    assertThat(reporte.getVentasAnuladas()).isEqualTo(1);
+    assertThat(reporte.getMontoAnuladas()).isEqualByComparingTo(new BigDecimal("85.00"));
+    assertThat(reporte.getVentasPorMetodoPago())
+            .containsEntry("yape", new BigDecimal("200.00"))
+            .containsEntry("cash", new BigDecimal("120.00"));
+    assertThat(reporte.getVentasPorHora()).hasSize(2);
+    assertThat(reporte.getVentasPorHora().get(0).diaSemana()).isEqualTo("Jueves");
+    assertThat(reporte.getVentasPorHora().get(0).hora()).isEqualTo(15);
+    assertThat(reporte.getVentasPorHora().get(0).ingresos()).isEqualByComparingTo(new BigDecimal("200.00"));
   }
 
   @Test

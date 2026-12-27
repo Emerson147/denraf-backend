@@ -4,11 +4,14 @@ import com.emersondev.application.usecase.dashboard.ObtenerDashboardUseCase;
 import com.emersondev.domain.model.Dashboard;
 import com.emersondev.infrastructure.web.dto.response.DashboardResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/dashboard")
@@ -20,9 +23,11 @@ public class DashboardController {
   // GET /api/dashboard
   @GetMapping
   public ResponseEntity<DashboardResponse> obtenerDashboard(
-          @RequestParam(defaultValue = "semana") String periodo) {
+          @RequestParam(defaultValue = "semana") String periodo,
+          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin) {
 
-    Dashboard dashboard = obtenerDashboardUseCase.ejecutar(periodo);
+    Dashboard dashboard = obtenerDashboardUseCase.ejecutar(periodo, fechaInicio, fechaFin);
     return ResponseEntity.ok(toResponse(dashboard));
   }
 
@@ -113,6 +118,7 @@ public class DashboardController {
       proyR.setIngresosEstimados(proy.ingresosEstimados());
       proyR.setVentasEstimadas(proy.ventasEstimadas());
       proyR.setConfianza(proy.confianza());
+      proyR.setTendencia(proy.tendencia());
       response.setProyeccion(proyR);
     }
 

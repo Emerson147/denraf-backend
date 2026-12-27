@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -45,6 +46,9 @@ class CancelarVentaUseCaseTest {
 
   @Mock
   private ClienteRepository clienteRepository;
+
+  @Mock
+  private ApplicationEventPublisher eventPublisher;
 
   @InjectMocks
   private CancelarVentaUseCase cancelarVentaUseCase;
@@ -122,6 +126,47 @@ class CancelarVentaUseCaseTest {
 
     verify(productoRepository, never()).save(any());
     verify(varianteRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("Cancelar venta con restoreStock=false conserva el stock, revierte LTV y guarda el motivo")
+  void cancelarVentaSinRestaurarStock_conservaStockYGuardaMotivo() {
+    UUID ventaId = UUID.randomUUID();
+    UUID productoId = UUID.randomUUID();
+    UUID clienteId = UUID.randomUUID();
+
+    Cliente cliente = new Cliente();
+    cliente.setId(clienteId);
+    cliente.setTotalPurchases(new BigDecimal("300.00"));
+    cliente.setTier("bronze");
+
+    VentaItem item = new VentaItem();
+    item.setProductId(productoId);
+    item.setQuantity(1);
+
+    Venta venta = new Venta();
+    venta.setId(ventaId);
+    venta.setSaleNumber("VENTA-0022");
+    venta.setStatus("completed");
+    venta.setCustomerId(clienteId);
+    venta.setTotal(new BigDecimal("100.00"));
+    venta.setNotes("Canal: Tienda");
+    venta.setItems(List.of(item));
+
+    when(ventaRepository.findById(ventaId)).thenReturn(Optional.of(venta));
+    when(clienteRepository.findById(clienteId)).thenReturn(Optional.of(cliente));
+    when(ventaRepository.save(any(Venta.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    Venta resultado = cancelarVentaUseCase.ejecutar(ventaId, "Prenda dañada", false);
+
+    assertThat(resultado.getStatus()).isEqualTo("cancelled");
+    assertThat(resultado.getNotes()).isEqualTo("Canal: Tienda · Anulación: Prenda dañada");
+    assertThat(cliente.getTotalPurchases()).isEqualByComparingTo(new BigDecimal("200.00"));
+
+    verify(productoRepository, never()).findById(any());
+    verify(productoRepository, never()).save(any());
+    verify(varianteRepository, never()).save(any());
+    verify(clienteRepository).save(cliente);
   }
 
   @Test

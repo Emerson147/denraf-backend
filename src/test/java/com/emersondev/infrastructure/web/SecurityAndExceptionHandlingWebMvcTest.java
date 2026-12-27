@@ -6,6 +6,7 @@ import com.emersondev.application.usecase.gamification.GestionarGamificacionUseC
 import com.emersondev.application.usecase.gasto.EliminarGastoUseCase;
 import com.emersondev.application.usecase.gasto.ObtenerGastosUseCase;
 import com.emersondev.application.usecase.gasto.RegistrarGastoUseCase;
+import com.emersondev.application.usecase.notificacion.GestionarNotificacionesUseCase;
 import com.emersondev.application.usecase.reportes.ExportarReporteUseCase;
 import com.emersondev.application.usecase.reportes.ObtenerReporteUseCase;
 import com.emersondev.application.usecase.venta.CancelarVentaUseCase;
@@ -16,15 +17,18 @@ import com.emersondev.config.SecurityConfig;
 import com.emersondev.domain.model.Configuracion;
 import com.emersondev.domain.model.Gasto;
 import com.emersondev.domain.model.Goal;
+import com.emersondev.domain.model.Notificacion;
 import com.emersondev.domain.model.ReporteVentas;
 import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.repository.UsuarioRepository;
+import com.emersondev.infrastructure.realtime.SseNotificacionBroadcaster;
 import com.emersondev.infrastructure.web.controller.AuthController;
 import com.emersondev.infrastructure.web.controller.ConfiguracionController;
 import com.emersondev.infrastructure.web.controller.GamificationController;
 import com.emersondev.infrastructure.web.controller.GastoController;
 import com.emersondev.infrastructure.web.controller.GlobalExceptionHandler;
+import com.emersondev.infrastructure.web.controller.NotificacionController;
 import com.emersondev.infrastructure.web.controller.ReporteController;
 import com.emersondev.infrastructure.web.controller.VentaController;
 import com.emersondev.infrastructure.web.mapper.VentaDtoMapper;
@@ -60,6 +64,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -71,6 +76,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         ConfiguracionController.class,
         GamificationController.class,
         GastoController.class,
+        NotificacionController.class,
         ReporteController.class,
         VentaController.class
 })
@@ -131,6 +137,12 @@ class SecurityAndExceptionHandlingWebMvcTest {
   @MockitoBean
   private EliminarGastoUseCase eliminarGastoUseCase;
 
+  @MockitoBean
+  private GestionarNotificacionesUseCase gestionarNotificacionesUseCase;
+
+  @MockitoBean
+  private SseNotificacionBroadcaster sseNotificacionBroadcaster;
+
   @Test
   @DisplayName("GET/PUT/DELETE /api/auth/users sin token responden 401 JSON")
   void authUsersEndpoints_requireAuthentication() throws Exception {
@@ -174,6 +186,9 @@ class SecurityAndExceptionHandlingWebMvcTest {
     mockMvc.perform(post("/api/gamification/admin/goals")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"userId\":\"" + id + "\",\"target\":10}"))
+            .andExpect(status().isForbidden());
+
+    mockMvc.perform(delete("/api/gamification/admin/goals/{id}", id))
             .andExpect(status().isForbidden());
   }
 
@@ -335,6 +350,20 @@ class SecurityAndExceptionHandlingWebMvcTest {
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.status").value(409));
 
+    mockMvc.perform(put("/api/auth/users/{id}", adminId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"rol\":\"VENDOR\"}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.status").value(409));
+
+    UUID inactiveId = UUID.randomUUID();
+    Usuario inactivo = new Usuario(inactiveId, "Vendedor", "vend@denraf.pe", "hash", "VENDOR", false, null);
+    when(usuarioRepository.findById(inactiveId)).thenReturn(Optional.of(inactivo));
+
+    mockMvc.perform(patch("/api/auth/users/{id}/reactivate", inactiveId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.message").value("Usuario reactivado con exito"));
+
     when(actualizarConfiguracionUseCase.ejecutar(any()))
             .thenThrow(new OptimisticLockingFailureException("version mismatch"));
 
@@ -460,5 +489,83 @@ class SecurityAndExceptionHandlingWebMvcTest {
                             """.formatted(spoofedId)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.userId").value(realAdminId.toString()));
+  }
+
+  @Test
+  @WithMockUser(username = "admin@denraf.pe", roles = "ADMIN")
+  @DisplayName("PUT /api/settings valida URLs http(s) y permite guardar configuracion valida")
+  void settings_validatesUrlsAndAllowsAdminUpdate() throws Exception {
+    mockMvc.perform(put("/api/settings")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {
+                              "businessName": "DenRaf Atelier",
+                              "taxPercent": 0.0,
+                              "logoUrl": "javascript:alert(1)"
+                            }
+                            """))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errores.logoUrl").exists());
+
+    Configuracion saved = Configuracion.builder()
+            .id(UUID.randomUUID())
+            .businessName("DenRaf Atelier")
+            .currency("PEN")
+            .taxPercent(0.0)
+            .logoUrl("https://cdn.denraf.pe/logo.png")
+            .yapeQrUrl("https://cdn.denraf.pe/yape.png")
+            .lowStockAlerts(true)
+            .lowStockThreshold(3)
+            .build();
+    when(actualizarConfiguracionUseCase.ejecutar(any(Configuracion.class))).thenReturn(saved);
+
+    mockMvc.perform(put("/api/settings")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {
+                              "businessName": "DenRaf Atelier",
+                              "currency": "PEN",
+                              "taxPercent": 0.0,
+                              "logoUrl": "https://cdn.denraf.pe/logo.png",
+                              "yapeQrUrl": "https://cdn.denraf.pe/yape.png",
+                              "lowStockAlerts": true,
+                              "lowStockThreshold": 3
+                            }
+                            """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.businessName").value("DenRaf Atelier"))
+            .andExpect(jsonPath("$.taxPercent").value(0.0));
+  }
+
+  @Test
+  @WithMockUser(username = "vendor@denraf.pe", roles = "VENDOR")
+  @DisplayName("GET /api/notificaciones retorna alertas visibles para usuario autenticado")
+  void notificaciones_listsForAuthenticatedUser() throws Exception {
+    UUID userId = UUID.randomUUID();
+    Usuario vendor = new Usuario();
+    vendor.setId(userId);
+    vendor.setEmail("vendor@denraf.pe");
+    vendor.setRol("VENDOR");
+
+    Notificacion alerta = Notificacion.builder()
+            .id(UUID.randomUUID())
+            .type("warning")
+            .priority("important")
+            .category("stock")
+            .title("Stock bajo")
+            .message("Polo bajó a 2 u.")
+            .icon("warning")
+            .actionRoute("/inventario/productos")
+            .read(false)
+            .build();
+
+    when(usuarioRepository.findByEmail("vendor@denraf.pe")).thenReturn(Optional.of(vendor));
+    when(gestionarNotificacionesUseCase.listar(eq(userId), eq(false), eq(60)))
+            .thenReturn(java.util.List.of(alerta));
+
+    mockMvc.perform(get("/api/notificaciones"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].title").value("Stock bajo"))
+            .andExpect(jsonPath("$[0].category").value("stock"));
   }
 }

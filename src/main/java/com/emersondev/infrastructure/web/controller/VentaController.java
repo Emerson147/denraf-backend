@@ -8,6 +8,7 @@ import com.emersondev.domain.model.RolUsuario;
 import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.model.Venta;
 import com.emersondev.domain.repository.UsuarioRepository;
+import com.emersondev.infrastructure.web.dto.request.CancelarVentaRequest;
 import com.emersondev.infrastructure.web.dto.request.VentaRequest;
 import com.emersondev.infrastructure.web.dto.response.VentaResponse;
 import com.emersondev.infrastructure.web.mapper.VentaDtoMapper;
@@ -114,6 +115,7 @@ public class VentaController {
   @PostMapping("/{id}/cancelar")
   public ResponseEntity<VentaResponse> cancelar(
           @PathVariable UUID id,
+          @Valid @RequestBody(required = false) CancelarVentaRequest request,
           @AuthenticationPrincipal UserDetails userDetails) {
 
     boolean isAdmin = userDetails != null && userDetails.getAuthorities().stream()
@@ -129,7 +131,12 @@ public class VentaController {
       }
     }
 
-    Venta cancelada = cancelarVentaUseCase.ejecutar(id);
+    Venta cancelada = request == null
+            ? cancelarVentaUseCase.ejecutar(id)
+            : cancelarVentaUseCase.ejecutar(
+                    id,
+                    request.reason(),
+                    request.restoreStock() == null || request.restoreStock());
     return ResponseEntity.ok(mapper.toResponse(cancelada));
   }
 }

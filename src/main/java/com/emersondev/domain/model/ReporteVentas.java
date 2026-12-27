@@ -33,6 +33,8 @@ public class ReporteVentas {
   private BigDecimal gananciaFerias;
   private BigDecimal ventasTienda;    // lunes a sábado
   private BigDecimal gananciaTienda;
+  private BigDecimal ingresosFeriaJueves;
+  private BigDecimal ingresosFeriaDomingo;
   private String mejorFeria;
   private BigDecimal ingresosMejorFeria;
 
@@ -54,8 +56,19 @@ public class ReporteVentas {
   // Tendencia ferias
   private BigDecimal promedioMovilJueves;
   private BigDecimal promedioMovilDomingo;
+  private String tendenciaJueves;
+  private String tendenciaDomingo;
   private String proximaFeria;
   private BigDecimal prediccionProximaFeria;
+  private String tendenciaProximaFeria;
+  private String confianzaProximaFeria;
+
+  // Detalle operativo del período
+  private Integer ventasAnuladas;
+  private BigDecimal montoAnuladas;
+  private BigDecimal totalDescuentos;
+  private Map<String, BigDecimal> ventasPorMetodoPago;
+  private List<VentaPorHora> ventasPorHora;
 
   // Período del reporte
   private LocalDateTime desde;
@@ -84,5 +97,11 @@ public class ReporteVentas {
           BigDecimal ingresos,
           Double porcentajeDelTotal,
           String clasificacion) {}
+
+  public record VentaPorHora(
+          String diaSemana,
+          Integer hora,
+          Integer cantidadVentas,
+          BigDecimal ingresos) {}
 
 }

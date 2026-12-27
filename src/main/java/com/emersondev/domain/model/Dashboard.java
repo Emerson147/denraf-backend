@@ -64,7 +64,14 @@ public class Dashboard {
   public record ProyeccionSemana(
           BigDecimal ingresosEstimados,
           Long ventasEstimadas,
-          String confianza
+          String confianza,
+          String tendencia
   ) {
+    public ProyeccionSemana(
+            BigDecimal ingresosEstimados,
+            Long ventasEstimadas,
+            String confianza) {
+      this(ingresosEstimados, ventasEstimadas, confianza, "Estable");
+    }
   }
 }
