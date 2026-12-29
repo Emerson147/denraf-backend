@@ -30,15 +30,17 @@ public class ObtenerMovimientosUseCase {
   public Page<MovimientoInventario> obtenerPorFiltros(
           String type,
           UUID productId,
+          String search,
           LocalDateTime desde,
           LocalDateTime hasta,
           Pageable pageable) {
 
     String tipoLimpio = (type != null && !type.isBlank()) ? type.trim() : null;
-    if (tipoLimpio == null && productId == null && desde == null && hasta == null) {
+    String searchLimpio = (search != null && !search.isBlank()) ? search.trim() : null;
+    if (tipoLimpio == null && productId == null && searchLimpio == null && desde == null && hasta == null) {
       return movimientoRepository.findAllPaginado(pageable);
     }
-    return movimientoRepository.findByFiltros(tipoLimpio, productId, desde, hasta, pageable);
+    return movimientoRepository.findByFiltros(tipoLimpio, productId, searchLimpio, desde, hasta, pageable);
   }
 
   public List<MovimientoInventario> obtenerPorProducto(UUID productId) {

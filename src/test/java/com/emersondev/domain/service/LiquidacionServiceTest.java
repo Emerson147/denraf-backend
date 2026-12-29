@@ -95,13 +95,24 @@ class LiquidacionServiceTest {
     ProductoVentaResumen resumenActivo = new ProductoVentaResumen(
             productoActivo.getId(), ahora.minusDays(6), 4L);
 
+    Producto agotadoAntiguo = new Producto();
+    agotadoAntiguo.setId(UUID.randomUUID());
+    agotadoAntiguo.setName("Polo Agotado");
+    agotadoAntiguo.setCategoria("Polos");
+    agotadoAntiguo.setPrice(new BigDecimal("50.00"));
+    agotadoAntiguo.setCost(new BigDecimal("25.00"));
+    agotadoAntiguo.setStock(0);
+    agotadoAntiguo.setStatus("active");
+    agotadoAntiguo.setCreatedAt(ahora.minusDays(60));
+
     when(productoRepository.findByStatus("active"))
-            .thenReturn(List.of(productoActivo, productoLento, productoCongelado));
+            .thenReturn(List.of(productoActivo, productoLento, productoCongelado, agotadoAntiguo));
     when(ventaRepository.findResumenVentasPorProducto(any(LocalDateTime.class)))
             .thenReturn(List.of(resumenActivo));
 
     List<LiquidacionProducto> resultado = liquidacionService.calcularLiquidacion();
 
+    // Excluye agotados (stock=0) para no inflar SKUs congelados sin mercaderia liquidable
     assertThat(resultado).hasSize(3);
     assertThat(resultado.get(0).getProducto().getName()).isEqualTo("Casaca Drill Antigua");
     assertThat(resultado.get(0).getEstado()).isEqualTo("CONGELADO");

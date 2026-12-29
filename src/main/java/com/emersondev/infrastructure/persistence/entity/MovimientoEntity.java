@@ -37,6 +37,12 @@ public class MovimientoEntity {
   @Column(name = "product_name")
   private String productName;
 
+  @Column(name = "size", length = 100)
+  private String size;
+
+  @Column(name = "color", length = 100)
+  private String color;
+
   @Column(nullable = false)
   private Integer quantity;
 

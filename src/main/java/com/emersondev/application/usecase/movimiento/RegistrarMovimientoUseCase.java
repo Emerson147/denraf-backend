@@ -14,9 +14,15 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -30,8 +36,66 @@ public class RegistrarMovimientoUseCase {
   private final VarianteRepository varianteRepository;
   private final ApplicationEventPublisher eventPublisher;
 
+  private record ResultadoLinea(
+          MovimientoInventario movimiento,
+          int stockProductoAntes,
+          int stockProductoDespues
+  ) {
+  }
+
   @Transactional
   public MovimientoInventario ejecutar(MovimientoInventario movimiento) {
+    ResultadoLinea resultado = procesarLinea(movimiento);
+
+    if (eventPublisher != null) {
+      eventPublisher.publishEvent(new MovimientoRegistradoEvent(
+              resultado.movimiento(),
+              resultado.stockProductoAntes(),
+              resultado.stockProductoDespues()));
+    }
+
+    return resultado.movimiento();
+  }
+
+  @Transactional
+  public List<MovimientoInventario> ejecutarLote(List<MovimientoInventario> movimientos) {
+    if (movimientos == null || movimientos.isEmpty()) {
+      throw new IllegalArgumentException("El lote de movimientos no puede estar vacio");
+    }
+    if (movimientos.size() > 100) {
+      throw new IllegalArgumentException("El lote no puede superar 100 movimientos por operacion");
+    }
+
+    List<MovimientoInventario> guardados = new ArrayList<>(movimientos.size());
+    Map<UUID, List<MovimientoInventario>> porProducto = new LinkedHashMap<>();
+    Map<UUID, Integer> stockAntesPorProducto = new LinkedHashMap<>();
+    Map<UUID, Integer> stockDespuesPorProducto = new LinkedHashMap<>();
+
+    for (MovimientoInventario item : movimientos) {
+      ResultadoLinea res = procesarLinea(item);
+      MovimientoInventario guardado = res.movimiento();
+      guardados.add(guardado);
+
+      UUID prodId = guardado.getProductId();
+      porProducto.computeIfAbsent(prodId, k -> new ArrayList<>()).add(guardado);
+      stockAntesPorProducto.putIfAbsent(prodId, res.stockProductoAntes());
+      stockDespuesPorProducto.put(prodId, res.stockProductoDespues());
+    }
+
+    if (eventPublisher != null) {
+      for (Map.Entry<UUID, List<MovimientoInventario>> entry : porProducto.entrySet()) {
+        UUID prodId = entry.getKey();
+        eventPublisher.publishEvent(new MovimientoLoteRegistradoEvent(
+                List.copyOf(entry.getValue()),
+                stockAntesPorProducto.getOrDefault(prodId, 0),
+                stockDespuesPorProducto.getOrDefault(prodId, 0)));
+      }
+    }
+
+    return guardados;
+  }
+
+  private ResultadoLinea procesarLinea(MovimientoInventario movimiento) {
     if (movimiento == null || movimiento.getProductId() == null) {
       throw new IllegalArgumentException("El movimiento debe especificar productId");
     }
@@ -63,6 +127,9 @@ public class RegistrarMovimientoUseCase {
                 "La variante " + variante.getId() + " no pertenece al producto " + producto.getId());
       }
 
+      movimiento.setSize(variante.getSize());
+      movimiento.setColor(variante.getColor());
+
       int stockAntes = variante.getStock() != null ? variante.getStock() : 0;
       int stockDespues = calcularStockDespues(tipo, stockAntes, movimiento.getQuantity());
       int delta = stockDespues - stockAntes;
@@ -73,15 +140,18 @@ public class RegistrarMovimientoUseCase {
       variante.setStock(stockDespues);
       varianteRepository.save(variante);
 
-      // Mantener sincronizado el stock general del producto padre con sus variantes
       int stockProductoActual = producto.getStock() != null ? producto.getStock() : 0;
       producto.setStock(Math.max(0, stockProductoActual + delta));
-      productoRepository.save(producto);
 
       log.info("Stock variante {}-{}: {} -> {} (stock producto: {} -> {})",
               variante.getSize(), variante.getColor(), stockAntes, stockDespues,
               stockProductoActual, producto.getStock());
     } else {
+      if (!varianteRepository.findByProductId(producto.getId()).isEmpty()) {
+        throw new IllegalArgumentException(
+                "El producto '" + producto.getName() + "' gestiona stock por variantes; debes especificar varianteId");
+      }
+
       int stockAntes = producto.getStock() != null ? producto.getStock() : 0;
       int stockDespues = calcularStockDespues(tipo, stockAntes, movimiento.getQuantity());
 
@@ -89,10 +159,17 @@ public class RegistrarMovimientoUseCase {
       movimiento.setQuantityAfter(stockDespues);
 
       producto.setStock(stockDespues);
-      productoRepository.save(producto);
 
       log.info("Stock producto {}: {} -> {}", producto.getName(), stockAntes, stockDespues);
     }
+
+    if ("entrada".equals(tipo)
+            && movimiento.getUnitCost() != null
+            && movimiento.getUnitCost().compareTo(BigDecimal.ZERO) > 0) {
+      producto.setCost(movimiento.getUnitCost());
+    }
+    producto.setUpdatedAt(LocalDateTime.now(ZONA_PERU));
+    productoRepository.save(producto);
 
     movimiento.calcularTotalCost();
     movimiento.setMovementNumber(generarNumero(tipo));
@@ -102,12 +179,7 @@ public class RegistrarMovimientoUseCase {
     log.info("Movimiento registrado: {}", guardado.getMovementNumber());
 
     int stockProductoDespues = producto.getStock() != null ? producto.getStock() : 0;
-    if (eventPublisher != null) {
-      eventPublisher.publishEvent(
-              new MovimientoRegistradoEvent(guardado, stockProductoAntes, stockProductoDespues));
-    }
-
-    return guardado;
+    return new ResultadoLinea(guardado, stockProductoAntes, stockProductoDespues);
   }
 
   private void validarTipoYCantidad(String tipo, int cantidad) {

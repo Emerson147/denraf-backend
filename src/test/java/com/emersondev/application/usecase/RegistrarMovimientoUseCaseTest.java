@@ -1,5 +1,6 @@
 package com.emersondev.application.usecase;
 
+import com.emersondev.application.usecase.movimiento.MovimientoLoteRegistradoEvent;
 import com.emersondev.application.usecase.movimiento.RegistrarMovimientoUseCase;
 import com.emersondev.domain.model.MovimientoInventario;
 import com.emersondev.domain.model.Producto;
@@ -74,11 +75,15 @@ class RegistrarMovimientoUseCaseTest {
     MovimientoInventario guardado = registrarMovimientoUseCase.ejecutar(mov);
 
     assertThat(guardado.getMovementNumber()).isEqualTo("ENTR-0007");
+    assertThat(guardado.getSize()).isEqualTo("M");
+    assertThat(guardado.getColor()).isEqualTo("Rojo");
     assertThat(guardado.getQuantityBefore()).isEqualTo(4);
     assertThat(guardado.getQuantityAfter()).isEqualTo(10);
     assertThat(guardado.getTotalCost()).isEqualByComparingTo(new BigDecimal("93.00"));
     assertThat(variante.getStock()).isEqualTo(10);
     assertThat(producto.getStock()).isEqualTo(16);
+    assertThat(producto.getCost()).isEqualByComparingTo(new BigDecimal("15.50"));
+    assertThat(producto.getUpdatedAt()).isNotNull();
     verify(productoRepository).save(producto);
     verify(varianteRepository).save(variante);
   }
@@ -135,6 +140,82 @@ class RegistrarMovimientoUseCaseTest {
 
     assertThatThrownBy(() -> registrarMovimientoUseCase.ejecutar(negativo))
             .isInstanceOf(IllegalArgumentException.class);
+
+    verify(movimientoRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("Ejecutar lote actualiza multiples variantes atomicamente y publica 1 solo evento consolidado")
+  void ejecutarLote_actualizaMultiplesVariantesYEmiteUnSoloEvento() {
+    UUID productId = UUID.randomUUID();
+    UUID varS = UUID.randomUUID();
+    UUID varM = UUID.randomUUID();
+
+    Producto producto = new Producto();
+    producto.setId(productId);
+    producto.setName("Polera Oversize");
+    producto.setStock(10);
+    producto.setCost(BigDecimal.ZERO);
+
+    Variante vS = new Variante(varS, productId, "S", "Crudo", 4, "B-S", 1L);
+    Variante vM = new Variante(varM, productId, "M", "Negro", 6, "B-M", 1L);
+
+    MovimientoInventario m1 = new MovimientoInventario();
+    m1.setType("entrada");
+    m1.setProductId(productId);
+    m1.setVarianteId(varS);
+    m1.setQuantity(3);
+    m1.setUnitCost(new BigDecimal("48.00"));
+    m1.setReason("Compra mayorista");
+
+    MovimientoInventario m2 = new MovimientoInventario();
+    m2.setType("entrada");
+    m2.setProductId(productId);
+    m2.setVarianteId(varM);
+    m2.setQuantity(5);
+    m2.setUnitCost(new BigDecimal("48.00"));
+    m2.setReason("Compra mayorista");
+
+    when(productoRepository.findById(productId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findById(varS)).thenReturn(Optional.of(vS));
+    when(varianteRepository.findById(varM)).thenReturn(Optional.of(vM));
+    when(movimientoRepository.nextMovementSequence("entrada")).thenReturn(11L, 12L);
+    when(movimientoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    java.util.List<MovimientoInventario> guardados = registrarMovimientoUseCase.ejecutarLote(
+            java.util.List.of(m1, m2));
+
+    assertThat(guardados).hasSize(2);
+    assertThat(vS.getStock()).isEqualTo(7);
+    assertThat(vM.getStock()).isEqualTo(11);
+    assertThat(producto.getStock()).isEqualTo(18);
+    assertThat(producto.getCost()).isEqualByComparingTo(new BigDecimal("48.00"));
+    verify(eventPublisher).publishEvent(any(MovimientoLoteRegistradoEvent.class));
+  }
+
+  @Test
+  @DisplayName("Bloquea movimiento sin varianteId cuando el producto gestiona stock por variantes")
+  void movimientoSinVariante_enProductoConVariantes_debeFallar() {
+    UUID productId = UUID.randomUUID();
+    Producto producto = new Producto();
+    producto.setId(productId);
+    producto.setName("Pantalon");
+    producto.setStock(5);
+
+    Variante existente = new Variante(UUID.randomUUID(), productId, "30", "Azul", 5, "B1", 1L);
+
+    when(productoRepository.findById(productId)).thenReturn(Optional.of(producto));
+    when(varianteRepository.findByProductId(productId)).thenReturn(java.util.List.of(existente));
+
+    MovimientoInventario sinVariante = new MovimientoInventario();
+    sinVariante.setType("entrada");
+    sinVariante.setProductId(productId);
+    sinVariante.setQuantity(4);
+    sinVariante.setReason("Ingreso");
+
+    assertThatThrownBy(() -> registrarMovimientoUseCase.ejecutar(sinVariante))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("varianteId");
 
     verify(movimientoRepository, never()).save(any());
   }

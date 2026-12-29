@@ -7,6 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -71,6 +72,10 @@ public interface VentaJpaRepository
 
   @Query("SELECT CASE WHEN COUNT(i) > 0 THEN true ELSE false END FROM VentaItemEntity i WHERE i.productId = :productId")
   boolean existsItemByProductId(@Param("productId") UUID productId);
+
+  @Modifying
+  @Query("UPDATE VentaEntity v SET v.customerId = null WHERE v.customerId = :customerId")
+  void unlinkCustomerFromSales(@Param("customerId") UUID customerId);
 
   @Query(value = "SELECT nextval('venta_number_seq')", nativeQuery = true)
   Long nextSaleSequence();

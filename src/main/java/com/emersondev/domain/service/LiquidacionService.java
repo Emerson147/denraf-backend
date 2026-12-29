@@ -49,7 +49,9 @@ public class LiquidacionService {
   }
 
   public List<LiquidacionProducto> calcularLiquidacion() {
-    List<Producto> productos = productoRepository.findByStatus("active");
+    List<Producto> productos = productoRepository.findByStatus("active").stream()
+            .filter(p -> p.getStock() != null && p.getStock() > 0)
+            .toList();
     if (productos.isEmpty()) {
       return List.of();
     }

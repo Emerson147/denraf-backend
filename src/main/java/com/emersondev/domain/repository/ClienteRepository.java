@@ -13,6 +13,7 @@ public interface ClienteRepository {
   Cliente save(Cliente cliente);
   Optional<Cliente> findById(UUID id);
   Optional<Cliente> findByPhone(String phone);
+  Optional<Cliente> findByNormalizedPhone(String normalizedDigits);
   List<Cliente> findAll();
   List<Cliente> findByTier(String tier);
   void deleteById(UUID id);
@@ -20,4 +21,5 @@ public interface ClienteRepository {
 
   Page<Cliente> findAllPaginado(Pageable pageable);
   Page<Cliente> findByTierPaginado(String tier, Pageable pageable);
+  Page<Cliente> findByFiltros(String tier, String search, Pageable pageable);
 }

@@ -11,6 +11,8 @@ public record MovimientoResponse(
         UUID productId,
         UUID varianteId,
         String productName,
+        String size,
+        String color,
         Integer quantity,
         Integer quantityBefore,
         Integer quantityAfter,

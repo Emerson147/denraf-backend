@@ -2,6 +2,7 @@ package com.emersondev.infrastructure.web.controller;
 
 import com.emersondev.application.usecase.cliente.ActualizarClienteUseCase;
 import com.emersondev.application.usecase.cliente.CrearClienteUseCase;
+import com.emersondev.application.usecase.cliente.EliminarClienteUseCase;
 import com.emersondev.application.usecase.cliente.ObtenerClientesUseCase;
 import com.emersondev.domain.exception.ClienteNotFoundException;
 import com.emersondev.domain.model.Cliente;
@@ -15,6 +16,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,6 +40,7 @@ public class ClienteController {
   private final CrearClienteUseCase crearClienteUseCase;
   private final ObtenerClientesUseCase obtenerClientesUseCase;
   private final ActualizarClienteUseCase actualizarClienteUseCase;
+  private final EliminarClienteUseCase eliminarClienteUseCase;
   private final ClienteDtoMapper mapper;
 
   // POST /api/clientes
@@ -53,6 +56,7 @@ public class ClienteController {
   @GetMapping
   public ResponseEntity<Page<ClienteResponse>> obtenerTodos(
           @RequestParam(required = false) String tier,
+          @RequestParam(required = false) String search,
           @RequestParam(defaultValue = "0") int page,
           @RequestParam(defaultValue = "10") int size,
           @RequestParam(defaultValue = "createdAt") String sortBy,
@@ -61,9 +65,11 @@ public class ClienteController {
     Pageable pageable = PaginationUtils.buildPageable(
             page, size, sortBy, sortDir, ALLOWED_SORT_FIELDS, "createdAt");
 
-    return ResponseEntity.ok(obtenerClientesUseCase
-            .obtenerTodos(tier, pageable)
-            .map(mapper::toResponse));
+    Page<Cliente> resultado = (search != null && !search.isBlank())
+            ? obtenerClientesUseCase.obtenerTodos(tier, search, pageable)
+            : obtenerClientesUseCase.obtenerTodos(tier, pageable);
+
+    return ResponseEntity.ok(resultado.map(mapper::toResponse));
   }
 
   // GET /api/clientes/{id}
@@ -89,5 +95,12 @@ public class ClienteController {
           @Valid @RequestBody ClienteRequest request) {
     Cliente actualizado = actualizarClienteUseCase.ejecutar(id, mapper.toDomain(request));
     return ResponseEntity.ok(mapper.toResponse(actualizado));
+  }
+
+  // DELETE /api/clientes/{id}
+  @DeleteMapping("/{id}")
+  public ResponseEntity<Void> eliminar(@PathVariable UUID id) {
+    eliminarClienteUseCase.ejecutar(id);
+    return ResponseEntity.noContent().build();
   }
 }

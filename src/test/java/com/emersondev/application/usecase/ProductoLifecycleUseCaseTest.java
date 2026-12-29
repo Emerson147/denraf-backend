@@ -133,16 +133,27 @@ class ProductoLifecycleUseCaseTest {
   }
 
   @Test
-  @DisplayName("Eliminar producto con ventas registradas falla con 409; sin ventas limpia variantes primero")
+  @DisplayName("Eliminar producto con ventas registradas lo archiva (inactive); sin ventas limpia variantes y elimina; reactivar vuelve a active")
   void eliminarProducto_respetaIntegridadReferencial() {
     UUID productId = UUID.randomUUID();
-    when(productoRepository.existsById(productId)).thenReturn(true);
+    Producto existente = new Producto();
+    existente.setId(productId);
+    existente.setName("Polo Historico");
+    existente.setStatus("active");
+
+    when(productoRepository.findById(productId)).thenReturn(Optional.of(existente));
     when(ventaRepository.existsByProductId(productId)).thenReturn(true);
+    when(productoRepository.save(any(Producto.class))).thenAnswer(inv -> inv.getArgument(0));
 
-    assertThatThrownBy(() -> eliminarProductoUseCase.ejecutar(productId))
-            .isInstanceOf(IllegalStateException.class);
+    eliminarProductoUseCase.ejecutar(productId);
 
+    assertThat(existente.getStatus()).isEqualTo("inactive");
+    verify(productoRepository).save(existente);
     verify(productoRepository, never()).deleteById(any());
+
+    when(varianteRepository.findByProductId(productId)).thenReturn(List.of());
+    Producto reactivado = actualizarProductoUseCase.reactivar(productId);
+    assertThat(reactivado.getStatus()).isEqualTo("active");
 
     when(ventaRepository.existsByProductId(productId)).thenReturn(false);
     eliminarProductoUseCase.ejecutar(productId);

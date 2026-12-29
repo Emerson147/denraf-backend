@@ -84,9 +84,10 @@ public class SecurityConfig {
               auth.requestMatchers("/api/settings", "/api/settings/**")
                       .hasRole("ADMIN");
 
-              // Solo ADMIN puede crear/editar/eliminar productos
+              // Solo ADMIN puede crear/editar/reactivar/eliminar productos
               auth.requestMatchers(HttpMethod.POST, "/api/productos/**").hasRole("ADMIN");
               auth.requestMatchers(HttpMethod.PUT, "/api/productos/**").hasRole("ADMIN");
+              auth.requestMatchers(HttpMethod.PATCH, "/api/productos/**").hasRole("ADMIN");
               auth.requestMatchers(HttpMethod.DELETE, "/api/productos/**").hasRole("ADMIN");
 
               // ADMIN y VENDOR pueden ver productos
@@ -97,8 +98,9 @@ public class SecurityConfig {
               auth.requestMatchers("/api/dashboard/**").hasRole("ADMIN");
               auth.requestMatchers("/api/liquidacion/**").hasRole("ADMIN");
 
-              // ADMIN y VENDOR operan ventas y clientes
+              // ADMIN y VENDOR operan ventas y clientes; solo ADMIN puede eliminar clientes
               auth.requestMatchers("/api/ventas/**").hasAnyRole("ADMIN", "VENDOR");
+              auth.requestMatchers(HttpMethod.DELETE, "/api/clientes/**").hasRole("ADMIN");
               auth.requestMatchers("/api/clientes/**").hasAnyRole("ADMIN", "VENDOR");
 
               // Movimientos: registro solo ADMIN, consulta ADMIN y VENDOR

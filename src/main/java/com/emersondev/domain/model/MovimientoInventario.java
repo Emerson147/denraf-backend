@@ -22,6 +22,8 @@ public class MovimientoInventario {
   private UUID productId;
   private UUID varianteId;
   private String productName;
+  private String size;
+  private String color;
   private Integer quantity;
   private Integer quantityBefore;
   private Integer quantityAfter;

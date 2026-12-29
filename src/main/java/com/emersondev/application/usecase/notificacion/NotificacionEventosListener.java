@@ -1,5 +1,6 @@
 package com.emersondev.application.usecase.notificacion;
 
+import com.emersondev.application.usecase.movimiento.MovimientoLoteRegistradoEvent;
 import com.emersondev.application.usecase.movimiento.MovimientoRegistradoEvent;
 import com.emersondev.application.usecase.venta.VentaCanceladaEvent;
 import com.emersondev.application.usecase.venta.VentaRegistradaEvent;
@@ -103,33 +104,67 @@ public class NotificacionEventosListener {
     MovimientoInventario mov = event.movimiento();
     if (mov == null) return;
 
-    try {
-      String numero = mov.getMovementNumber() != null ? mov.getMovementNumber() : "MOV";
-      String nombre = mov.getProductName() != null ? mov.getProductName() : "Prenda";
+    emitirNotificacionMovimientoConsolidado(
+            java.util.List.of(mov),
+            event.stockProductoAntes(),
+            event.stockProductoDespues());
+  }
 
-      if ("entrada".equalsIgnoreCase(mov.getType())) {
-        int qty = mov.getQuantity() != null ? mov.getQuantity() : 0;
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void onMovimientoLoteRegistrado(MovimientoLoteRegistradoEvent event) {
+    if (event == null || event.movimientos() == null || event.movimientos().isEmpty()) return;
+
+    emitirNotificacionMovimientoConsolidado(
+            event.movimientos(),
+            event.stockProductoAntes(),
+            event.stockProductoDespues());
+  }
+
+  private void emitirNotificacionMovimientoConsolidado(
+          java.util.List<MovimientoInventario> movimientos,
+          int stockProductoAntes,
+          int stockProductoDespues) {
+
+    MovimientoInventario primero = movimientos.getFirst();
+    MovimientoInventario ultimo = movimientos.getLast();
+    try {
+      String numeroPrimero = primero.getMovementNumber() != null ? primero.getMovementNumber() : "MOV";
+      String numeroUltimo = ultimo.getMovementNumber() != null ? ultimo.getMovementNumber() : numeroPrimero;
+      String nombre = primero.getProductName() != null ? primero.getProductName() : "Prenda";
+
+      if ("entrada".equalsIgnoreCase(primero.getType())) {
+        int totalQty = movimientos.stream()
+                .mapToInt(m -> m.getQuantity() != null ? m.getQuantity() : 0)
+                .sum();
+        String folioLabel = movimientos.size() > 1 && !numeroPrimero.equals(numeroUltimo)
+                ? numeroPrimero + " al " + numeroUltimo
+                : numeroPrimero;
+        String detalleLineas = movimientos.size() > 1
+                ? " (" + movimientos.size() + " variantes · stock actual: " + stockProductoDespues + ")"
+                : " (stock actual: " + stockProductoDespues + ")";
+
         notificacionesUseCase.emitir(Notificacion.builder()
                 .type("info")
                 .priority("info")
                 .category("stock")
                 .title("Ingreso de mercadería")
-                .message(numero + " · +" + qty + " u. de " + nombre + " (stock actual: " + event.stockProductoDespues() + ")")
+                .message(folioLabel + " · +" + totalQty + " u. de " + nombre + detalleLineas)
                 .icon("inventory_2")
                 .actionLabel("Ver compras")
                 .actionRoute("/inventario/compras")
                 .targetRole("ADMIN")
-                .dedupeKey("movement-" + numero)
+                .dedupeKey("movement-" + numeroPrimero)
                 .build());
-      } else if ("ajuste".equalsIgnoreCase(mov.getType())) {
+      } else if ("ajuste".equalsIgnoreCase(primero.getType())) {
         emitirAlertaStockSiCruzoUmbral(
-                mov.getProductId(),
+                primero.getProductId(),
                 nombre,
-                event.stockProductoAntes(),
-                event.stockProductoDespues());
+                stockProductoAntes,
+                stockProductoDespues);
       }
     } catch (Exception ex) {
-      log.warn("Error emitiendo notificacion para movimiento {}: {}", mov.getMovementNumber(), ex.getMessage());
+      log.warn("Error emitiendo notificacion para movimiento {}: {}", primero.getMovementNumber(), ex.getMessage());
     }
   }
 

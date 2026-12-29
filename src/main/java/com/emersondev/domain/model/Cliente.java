@@ -7,6 +7,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +16,10 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Cliente {
+
+  private static final ZoneId ZONA_PERU = ZoneId.of("America/Lima");
+  public static final BigDecimal UMBRAL_VIP = new BigDecimal("2000");
+  public static final BigDecimal UMBRAL_RECURRENTE = new BigDecimal("500");
 
   private UUID id;
   private String name;
@@ -33,9 +38,9 @@ public class Cliente {
       this.tier = "nuevo";
       return;
     }
-    if (this.totalPurchases.compareTo(new BigDecimal("1000")) >= 0) {
+    if (this.totalPurchases.compareTo(UMBRAL_VIP) >= 0) {
       this.tier = "gold";
-    } else if (this.totalPurchases.compareTo(new BigDecimal("300")) >= 0) {
+    } else if (this.totalPurchases.compareTo(UMBRAL_RECURRENTE) >= 0) {
       this.tier = "silver";
     } else {
       this.tier = "nuevo";
@@ -50,7 +55,7 @@ public class Cliente {
       this.totalPurchases = BigDecimal.ZERO;
     }
     this.totalPurchases = this.totalPurchases.add(monto);
-    this.lastPurchaseDate = LocalDateTime.now();
+    this.lastPurchaseDate = LocalDateTime.now(ZONA_PERU);
     this.actualizarTier();
   }
 
@@ -65,15 +70,51 @@ public class Cliente {
     this.totalPurchases = nuevoTotal.compareTo(BigDecimal.ZERO) < 0
             ? BigDecimal.ZERO
             : nuevoTotal;
+    if (this.totalPurchases.compareTo(BigDecimal.ZERO) == 0) {
+      this.lastPurchaseDate = null;
+    }
     this.actualizarTier();
   }
 
+  public void normalizarCampos() {
+    if (this.name != null) {
+      this.name = this.name.trim();
+    }
+    this.phone = limpiarTextoOpcional(this.phone);
+    this.email = limpiarTextoOpcional(this.email);
+    this.address = limpiarTextoOpcional(this.address);
+    if (this.preferences == null) {
+      this.preferences = List.of();
+    }
+  }
+
   public void actualizarPerfil(Cliente datosNuevos) {
-    if (datosNuevos.getName() != null) this.name = datosNuevos.getName();
-    if (datosNuevos.getPhone() != null) this.phone = datosNuevos.getPhone();
-    if (datosNuevos.getEmail() != null) this.email = datosNuevos.getEmail();
-    if (datosNuevos.getAddress() != null) this.address = datosNuevos.getAddress();
-    if (datosNuevos.getPreferences() != null) this.preferences = datosNuevos.getPreferences();
+    if (datosNuevos.getName() != null && !datosNuevos.getName().isBlank()) {
+      this.name = datosNuevos.getName().trim();
+    }
+    this.phone = limpiarTextoOpcional(datosNuevos.getPhone());
+    this.email = limpiarTextoOpcional(datosNuevos.getEmail());
+    this.address = limpiarTextoOpcional(datosNuevos.getAddress());
+    this.preferences = datosNuevos.getPreferences() != null ? datosNuevos.getPreferences() : List.of();
+  }
+
+  public static String normalizarTelefonoClave(String rawPhone) {
+    if (rawPhone == null || rawPhone.isBlank()) {
+      return null;
+    }
+    String digits = rawPhone.replaceAll("[^0-9]", "");
+    if (digits.length() == 11 && digits.startsWith("519")) {
+      return digits.substring(2);
+    }
+    return digits.length() >= 7 ? digits : null;
+  }
+
+  private static String limpiarTextoOpcional(String valor) {
+    if (valor == null) {
+      return null;
+    }
+    String limpio = valor.trim();
+    return limpio.isEmpty() ? null : limpio;
   }
 
   public boolean esGold() {

@@ -25,6 +25,15 @@ public class ObtenerClientesUseCase {
             : clienteRepository.findAllPaginado(pageable);
   }
 
+  public Page<Cliente> obtenerTodos(String tier, String search, Pageable pageable) {
+    String searchLimpio = (search != null && !search.isBlank()) ? search.trim() : null;
+    if (searchLimpio == null) {
+      return obtenerTodos(tier, pageable);
+    }
+    String tierLimpio = (tier != null && !tier.isBlank()) ? tier.trim() : null;
+    return clienteRepository.findByFiltros(tierLimpio, searchLimpio, pageable);
+  }
+
   public Optional<Cliente> obtenerPorId(UUID id) {
     return clienteRepository.findById(id);
   }

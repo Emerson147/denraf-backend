@@ -107,6 +107,23 @@ public class ActualizarProductoUseCase {
     return actualizado;
   }
 
+  @Transactional
+  public Producto reactivar(UUID id) {
+    log.info("Reactivando producto con id: {}", id);
+
+    Producto productoExistente = productoRepository.findById(id)
+            .orElseThrow(() -> new ProductoNotFoundException(id.toString()));
+
+    productoExistente.setStatus("active");
+    productoExistente.setUpdatedAt(LocalDateTime.now(ZONA_PERU));
+
+    Producto actualizado = productoRepository.save(productoExistente);
+    actualizado.setVariantes(varianteRepository.findByProductId(id));
+    log.info("Producto reactivado exitosamente: {}", actualizado.getName());
+
+    return actualizado;
+  }
+
   private List<Variante> sincronizarVariantes(
           UUID productId,
           List<Variante> existentes,

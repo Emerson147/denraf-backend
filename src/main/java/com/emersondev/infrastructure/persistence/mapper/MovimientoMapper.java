@@ -17,6 +17,8 @@ public class MovimientoMapper {
     entity.setProductId(m.getProductId());
     entity.setVarianteId(m.getVarianteId());
     entity.setProductName(m.getProductName());
+    entity.setSize(m.getSize());
+    entity.setColor(m.getColor());
     entity.setQuantity(m.getQuantity());
     entity.setQuantityBefore(m.getQuantityBefore());
     entity.setQuantityAfter(m.getQuantityAfter());
@@ -42,6 +44,8 @@ public class MovimientoMapper {
     m.setProductId(entity.getProductId());
     m.setVarianteId(entity.getVarianteId());
     m.setProductName(entity.getProductName());
+    m.setSize(entity.getSize());
+    m.setColor(entity.getColor());
     m.setQuantity(entity.getQuantity());
     m.setQuantityBefore(entity.getQuantityBefore());
     m.setQuantityAfter(entity.getQuantityAfter());

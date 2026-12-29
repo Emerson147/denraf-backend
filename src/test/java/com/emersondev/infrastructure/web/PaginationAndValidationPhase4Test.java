@@ -2,6 +2,7 @@ package com.emersondev.infrastructure.web;
 
 import com.emersondev.application.usecase.cliente.ActualizarClienteUseCase;
 import com.emersondev.application.usecase.cliente.CrearClienteUseCase;
+import com.emersondev.application.usecase.cliente.EliminarClienteUseCase;
 import com.emersondev.application.usecase.cliente.ObtenerClientesUseCase;
 import com.emersondev.application.usecase.configuracion.ActualizarConfiguracionUseCase;
 import com.emersondev.application.usecase.configuracion.ObtenerConfiguracionUseCase;
@@ -99,6 +100,9 @@ class PaginationAndValidationPhase4Test {
 
   @MockitoBean
   private ActualizarClienteUseCase actualizarClienteUseCase;
+
+  @MockitoBean
+  private EliminarClienteUseCase eliminarClienteUseCase;
 
   @MockitoBean
   private CrearProductoUseCase crearProductoUseCase;

@@ -36,6 +36,8 @@ public interface VentaRepository {
 
   void deleteById(UUID id);
 
+  void desvincularClienteDeVentas(UUID customerId);
+
   boolean existsById(UUID id);
 
   boolean existsByProductId(UUID productId);

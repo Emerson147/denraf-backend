@@ -289,7 +289,7 @@ class RegistrarVentaUseCaseTest {
     Cliente cliente = new Cliente();
     cliente.setId(clienteId);
     cliente.setName("Maria Perez");
-    cliente.setTotalPurchases(new BigDecimal("250.00"));
+    cliente.setTotalPurchases(new BigDecimal("420.00"));
     cliente.setTier("nuevo");
 
     VentaItem item = new VentaItem();
@@ -318,7 +318,7 @@ class RegistrarVentaUseCaseTest {
     assertThat(eventCaptor.getValue().venta()).isSameAs(resultado);
 
     verify(clienteRepository).save(cliente);
-    assertThat(cliente.getTotalPurchases()).isEqualByComparingTo(new BigDecimal("360.00"));
+    assertThat(cliente.getTotalPurchases()).isEqualByComparingTo(new BigDecimal("530.00"));
     assertThat(cliente.getTier()).isEqualTo("silver");
   }
 

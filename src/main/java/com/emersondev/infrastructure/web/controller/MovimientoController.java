@@ -6,6 +6,7 @@ import com.emersondev.domain.exception.UsuarioNotFoundException;
 import com.emersondev.domain.model.MovimientoInventario;
 import com.emersondev.domain.model.Usuario;
 import com.emersondev.domain.repository.UsuarioRepository;
+import com.emersondev.infrastructure.web.dto.request.MovimientoLoteRequest;
 import com.emersondev.infrastructure.web.dto.request.MovimientoRequest;
 import com.emersondev.infrastructure.web.dto.response.MovimientoResponse;
 import com.emersondev.infrastructure.web.util.PaginationUtils;
@@ -48,12 +49,9 @@ public class MovimientoController {
           @AuthenticationPrincipal UserDetails userDetails) {
 
     MovimientoInventario movimiento = toDomain(request);
-    if (userDetails != null) {
-      Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
-              .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
-      movimiento.setCreatedBy(usuario.getNombre() != null && !usuario.getNombre().isBlank()
-              ? usuario.getNombre()
-              : usuario.getEmail());
+    String actor = resolveActorName(userDetails);
+    if (actor != null) {
+      movimiento.setCreatedBy(actor);
     }
 
     MovimientoInventario registrado = registrarUseCase.ejecutar(movimiento);
@@ -62,11 +60,36 @@ public class MovimientoController {
             .body(toResponse(registrado));
   }
 
+  // POST /api/movimientos/lote
+  @PostMapping("/lote")
+  public ResponseEntity<java.util.List<MovimientoResponse>> registrarLote(
+          @Valid @RequestBody MovimientoLoteRequest request,
+          @AuthenticationPrincipal UserDetails userDetails) {
+
+    String actor = resolveActorName(userDetails);
+    java.util.List<MovimientoInventario> lote = request.items().stream()
+            .map(item -> {
+              MovimientoInventario mov = toDomain(item);
+              if (actor != null) {
+                mov.setCreatedBy(actor);
+              }
+              return mov;
+            })
+            .toList();
+
+    java.util.List<MovimientoResponse> respuestas = registrarUseCase.ejecutarLote(lote).stream()
+            .map(this::toResponse)
+            .toList();
+
+    return ResponseEntity.status(HttpStatus.CREATED).body(respuestas);
+  }
+
   // GET /api/movimientos
   @GetMapping
   public ResponseEntity<Page<MovimientoResponse>> obtenerTodos(
           @RequestParam(required = false) String type,
           @RequestParam(required = false) UUID productId,
+          @RequestParam(required = false) String search,
           @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
           LocalDateTime desde,
@@ -82,9 +105,18 @@ public class MovimientoController {
             page, size, sortBy, sortDir, ALLOWED_SORT_FIELDS, "createdAt");
 
     Page<MovimientoInventario> movimientos = obtenerUseCase.obtenerPorFiltros(
-            type, productId, desde, hasta, pageable);
+            type, productId, search, desde, hasta, pageable);
 
     return ResponseEntity.ok(movimientos.map(this::toResponse));
+  }
+
+  private String resolveActorName(UserDetails userDetails) {
+    if (userDetails == null) return null;
+    Usuario usuario = usuarioRepository.findByEmail(userDetails.getUsername())
+            .orElseThrow(() -> new UsuarioNotFoundException(userDetails.getUsername()));
+    return (usuario.getNombre() != null && !usuario.getNombre().isBlank())
+            ? usuario.getNombre()
+            : usuario.getEmail();
   }
 
   private MovimientoInventario toDomain(MovimientoRequest request) {
@@ -109,6 +141,8 @@ public class MovimientoController {
             m.getProductId(),
             m.getVarianteId(),
             m.getProductName(),
+            m.getSize(),
+            m.getColor(),
             m.getQuantity(),
             m.getQuantityBefore(),
             m.getQuantityAfter(),

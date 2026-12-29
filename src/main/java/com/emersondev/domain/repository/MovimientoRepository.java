@@ -34,6 +34,7 @@ public interface MovimientoRepository {
   Page<MovimientoInventario> findByFiltros(
           String type,
           UUID productId,
+          String search,
           LocalDateTime desde,
           LocalDateTime hasta,
           Pageable pageable);

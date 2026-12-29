@@ -80,6 +80,7 @@ public class MovimientoRepositoryAdapter implements MovimientoRepository {
   public Page<MovimientoInventario> findByFiltros(
           String type,
           UUID productId,
+          String search,
           LocalDateTime desde,
           LocalDateTime hasta,
           Pageable pageable) {
@@ -91,6 +92,19 @@ public class MovimientoRepositoryAdapter implements MovimientoRepository {
       }
       if (productId != null) {
         predicates.add(cb.equal(root.get("productId"), productId));
+      }
+      if (search != null && !search.isBlank()) {
+        String pattern = "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+        predicates.add(cb.or(
+                cb.like(cb.lower(cb.coalesce(root.get("productName"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("movementNumber"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("supplier"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("invoice"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("reason"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("createdBy"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("size"), "")), pattern),
+                cb.like(cb.lower(cb.coalesce(root.get("color"), "")), pattern)
+        ));
       }
       if (desde != null) {
         predicates.add(cb.greaterThanOrEqualTo(root.get("createdAt"), desde));

@@ -101,6 +101,14 @@ public class VentaRepositoryAdapter implements VentaRepository {
   }
 
   @Override
+  @Transactional
+  public void desvincularClienteDeVentas(UUID customerId) {
+    if (customerId != null) {
+      jpaRepository.unlinkCustomerFromSales(customerId);
+    }
+  }
+
+  @Override
   public boolean existsById(UUID id) {
     return jpaRepository.existsById(id);
   }

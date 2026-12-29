@@ -22,10 +22,18 @@ public class ActualizarClienteUseCase {
     log.info("Actualizando cliente: {}", id);
 
     Cliente cliente = clienteRepository.findById(id)
-            .orElseThrow(() -> new ClienteNotFoundException(
-                    id.toString()));
+            .orElseThrow(() -> new ClienteNotFoundException(id.toString()));
 
-      // Solo actualizamos campos que no sean nulos en clienteActualizado
+    String claveTelefono = Cliente.normalizarTelefonoClave(clienteActualizado.getPhone());
+    if (claveTelefono != null) {
+      clienteRepository.findByNormalizedPhone(claveTelefono).ifPresent(existente -> {
+        if (!id.equals(existente.getId())) {
+          throw new IllegalStateException(
+                  "Ese número de celular ya pertenece al cliente: " + existente.getName());
+        }
+      });
+    }
+
     cliente.actualizarPerfil(clienteActualizado);
 
     return clienteRepository.save(cliente);
